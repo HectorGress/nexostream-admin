@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase'
 import { WHATSAPP_ADMIN } from '@/lib/config'
 import { SERVICIOS } from '@/lib/configExtra'
 import { PUBLICO, PASOS, BENEFICIOS, PREGUNTAS, claveServicio } from '@/lib/configPublico'
+import { CONFIG_NEGOCIO_DEFECTO, obtenerConfigNegocioLocal } from '@/lib/configNegocio'
 import ServicioPunto from '@/components/ServicioPunto'
 import EstadoServicios from '@/components/EstadoServicios'
 
@@ -18,6 +19,7 @@ const wa = (texto: string) => `https://wa.me/${WHATSAPP_ADMIN}?text=${encodeURIC
 export default function PaginaPublica() {
   const [catalogo, setCatalogo] = useState<any[] | null>(null)
   const [disp, setDisp] = useState<Record<string, string>>({})
+  const [marca, setMarca] = useState({ nombre: CONFIG_NEGOCIO_DEFECTO.nombre_plataforma, logo: '' })
   const [nombre, setNombre] = useState('')
   const [telefono, setTelefono] = useState('')
   const [servicio, setServicio] = useState('')
@@ -27,6 +29,12 @@ export default function PaginaPublica() {
   const [error, setError] = useState('')
 
   useEffect(() => {
+    const syncMarca = () => {
+      const c = obtenerConfigNegocioLocal()
+      setMarca({ nombre: c.nombre_plataforma, logo: c.logo_url })
+    }
+    syncMarca()
+    window.addEventListener('nexo-config-actualizada', syncMarca)
     createClient()
       .from('servicios_catalogo')
       .select('nombre, categoria, precio, descripcion')
@@ -37,6 +45,7 @@ export default function PaginaPublica() {
       .then((r) => r.json())
       .then((j) => setDisp(j.disponibilidad || {}))
       .catch(() => undefined)
+    return () => window.removeEventListener('nexo-config-actualizada', syncMarca)
   }, [])
 
   const grupos = ORDEN.map((c) => ({ id: c, titulo: ETIQUETA_CATEGORIA[c], items: (catalogo || []).filter((i) => i.categoria === c) })).filter((g) => g.items.length > 0)
@@ -68,8 +77,15 @@ export default function PaginaPublica() {
       <header className="sticky top-0 z-30 backdrop-blur bg-slate-50/90 border-b border-slate-200">
         <div className="max-w-6xl mx-auto px-5 h-14 flex items-center justify-between">
           <a href="#inicio" className="flex items-center gap-2">
-            <span className="w-7 h-7 rounded-md bg-indigo-600 text-white text-sm font-bold flex items-center justify-center" style={{ fontFamily: 'var(--font-display)' }}>N</span>
-            <span className="font-semibold" style={{ fontFamily: 'var(--font-display)' }}>NexoStream</span>
+            {marca.logo ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={marca.logo} alt={marca.nombre} className="w-7 h-7 rounded-md object-cover" />
+            ) : (
+              <span className="w-7 h-7 rounded-md bg-indigo-600 text-white text-sm font-bold flex items-center justify-center" style={{ fontFamily: 'var(--font-display)' }}>
+                {(marca.nombre[0] || 'N').toUpperCase()}
+              </span>
+            )}
+            <span className="font-semibold" style={{ fontFamily: 'var(--font-display)' }}>{marca.nombre}</span>
           </a>
           <nav className="hidden md:flex items-center gap-6 text-sm text-slate-600">
             <a href="#precios" className="hover:text-slate-900">Servicios</a>

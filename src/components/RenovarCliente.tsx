@@ -8,8 +8,15 @@ import { makeUi, toneClasses } from '@/lib/ui'
 import { dinero } from '@/lib/extras'
 import { comprimirImagen, redondear } from '@/lib/utilidades'
 import { notificarAdmins } from '@/lib/pushCliente'
-import { PAGO, DESCUENTO_MESES, WHATSAPP_ADMIN } from '@/lib/config'
+import { DESCUENTO_MESES, WHATSAPP_ADMIN } from '@/lib/config'
 import { nivelPorMeses, mesesDesde } from '@/lib/configExtra'
+import {
+  CONFIG_NEGOCIO_DEFECTO,
+  obtenerConfigNegocioLocal,
+  formatearTarjeta,
+  type ConfigNegocio,
+} from '@/lib/configNegocio'
+import { toast } from 'sonner'
 
 type Props = {
   cuenta: any
@@ -35,9 +42,17 @@ export default function RenovarCliente({ cuenta, uid, perfil, dark, onClose, onD
   const [archivo, setArchivo] = useState<File | null>(null)
   const [vista, setVista] = useState('')
   const [pendiente, setPendiente] = useState(false)
-  const [copiado, setCopiado] = useState(false)
+  const [copiadoCampo, setCopiadoCampo] = useState<string | null>(null)
+  const [cfgBanco, setCfgBanco] = useState<ConfigNegocio>(CONFIG_NEGOCIO_DEFECTO)
   const [enviando, setEnviando] = useState(false)
   const [error, setError] = useState('')
+
+  useEffect(() => {
+    const sync = () => setCfgBanco(obtenerConfigNegocioLocal())
+    sync()
+    window.addEventListener('nexo-config-actualizada', sync)
+    return () => window.removeEventListener('nexo-config-actualizada', sync)
+  }, [])
 
   useEffect(() => {
     supabase
@@ -81,10 +96,12 @@ export default function RenovarCliente({ cuenta, uid, perfil, dark, onClose, onD
 
   const concepto = `${perfil?.cliente_id ? '@' + perfil.cliente_id : perfil?.nombre || ''} ${cuenta.servicio || ''}`.trim()
 
-  const copiarClabe = () => {
-    navigator.clipboard.writeText(PAGO.clabe)
-    setCopiado(true)
-    setTimeout(() => setCopiado(false), 2000)
+  const copiarDato = (valor: string, clave: string, etiqueta: string) => {
+    if (!valor) return
+    navigator.clipboard.writeText(valor)
+    setCopiadoCampo(clave)
+    toast.success(`${etiqueta} copiado`)
+    setTimeout(() => setCopiadoCampo(null), 2000)
   }
 
   const textoWhats = `Hola, soy ${perfil?.nombre || 'cliente'}${perfil?.cliente_id ? ` (@${perfil.cliente_id})` : ''}. Quiero renovar mi ${cuenta.servicio || 'cuenta'} por ${meses} mes(es). Ya hice el pago y subí mi comprobante en el panel.`
@@ -172,15 +189,49 @@ export default function RenovarCliente({ cuenta, uid, perfil, dark, onClose, onD
 
         <div className="space-y-2">
           <p className="text-sm font-semibold">2. Haz tu pago</p>
-          <div className={`p-3.5 rounded-xl border space-y-2 ${ui.cardInner}`}>
-            <p className="text-xs flex items-center gap-1.5"><Landmark size={14} /> {PAGO.banco} · {PAGO.titular}</p>
+          <div className={`p-3.5 rounded-xl border space-y-2.5 ${ui.cardInner}`}>
             <div className="flex items-center justify-between gap-2">
-              <p className="font-mono text-sm tracking-wider">{PAGO.clabe}</p>
-              <button type="button" onClick={copiarClabe} className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold border ${copiado ? toneClasses(dark, 'success') : toneClasses(dark, 'info')}`}>
-                {copiado ? <Check size={13} /> : <Copy size={13} />} {copiado ? 'Copiada' : 'Copiar'}
+              <p className="text-xs flex items-center gap-1.5 font-semibold"><Landmark size={14} /> {cfgBanco.banco}</p>
+              <button
+                type="button"
+                onClick={() => copiarDato(cfgBanco.beneficiario, 'titular', 'Beneficiario')}
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold border ${copiadoCampo === 'titular' ? toneClasses(dark, 'success') : ui.btnGhost}`}
+              >
+                {copiadoCampo === 'titular' ? <Check size={12} /> : <Copy size={12} />} {cfgBanco.beneficiario}
               </button>
             </div>
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className={`text-[10px] uppercase tracking-wide ${ui.muted}`}>CLABE</p>
+                <p className="font-mono text-sm tracking-wider break-all">{cfgBanco.clabe}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => copiarDato(cfgBanco.clabe, 'clabe', 'CLABE')}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold border shrink-0 ${copiadoCampo === 'clabe' ? toneClasses(dark, 'success') : toneClasses(dark, 'info')}`}
+              >
+                {copiadoCampo === 'clabe' ? <Check size={13} /> : <Copy size={13} />} {copiadoCampo === 'clabe' ? 'Copiada' : 'Copiar'}
+              </button>
+            </div>
+            {cfgBanco.numero_tarjeta && (
+              <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/50 dark:border-slate-700/50">
+                <div className="min-w-0">
+                  <p className={`text-[10px] uppercase tracking-wide ${ui.muted}`}>Tarjeta</p>
+                  <p className="font-mono text-xs tracking-wider">{formatearTarjeta(cfgBanco.numero_tarjeta)}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => copiarDato(cfgBanco.numero_tarjeta, 'tarjeta', 'Número de tarjeta')}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold border shrink-0 ${copiadoCampo === 'tarjeta' ? toneClasses(dark, 'success') : ui.btnGhost}`}
+                >
+                  {copiadoCampo === 'tarjeta' ? <Check size={13} /> : <Copy size={13} />} {copiadoCampo === 'tarjeta' ? 'Copiada' : 'Copiar'}
+                </button>
+              </div>
+            )}
             <p className={`text-xs ${ui.muted}`}>Pon este concepto: <strong>{concepto || 'tu nombre'}</strong></p>
+            {cfgBanco.instrucciones_transferencia && (
+              <p className={`text-[11px] ${ui.muted}`}>{cfgBanco.instrucciones_transferencia}</p>
+            )}
           </div>
           <label className="block space-y-1">
             <span className={`text-xs font-medium ${dark ? 'text-slate-300' : 'text-slate-600'}`}>Monto que pagaste (MXN)</span>

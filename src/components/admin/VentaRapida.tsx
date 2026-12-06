@@ -116,18 +116,26 @@ export default function VentaRapida({ abierto, onCerrar, dark, inicial }: Props)
       ocupados[key] = (ocupados[key] || 0) + 1
       ;(usados[key] ||= []).push(c.perfil_asignado || '')
     })
-    const libresPorServicio: Record<string, number> = {}
+    const libresPorServicio: Record<string, { libres: number; soloVencidas: boolean; vigentes: number }> = {}
     ;(datos?.madres || []).forEach((m) => {
       const s = (m.servicio || 'Sin nombre').trim()
-      libresPorServicio[s] = libresPorServicio[s] || 0
-      if (diasHasta(m.fecha_vencimiento) >= 0) {
-        const cupoTotal = Number(m.max_perfiles) || perfilesPorDefecto(s)
-        const enUso = ocupados[String(m.id)] || 0
-        libresPorServicio[s] += Math.max(0, cupoTotal - enUso)
+      if (!libresPorServicio[s]) libresPorServicio[s] = { libres: 0, soloVencidas: false, vigentes: 0 }
+      const cupoTotal = Number(m.max_perfiles) || perfilesPorDefecto(s)
+      const enUso = ocupados[String(m.id)] || 0
+      const disp = Math.max(0, cupoTotal - enUso)
+      if (disp > 0) {
+        libresPorServicio[s].libres += disp
+        if (diasHasta(m.fecha_vencimiento) >= 0) {
+          libresPorServicio[s].vigentes += disp
+        }
       }
     })
     const servicios = Object.entries(libresPorServicio)
-      .map(([nombre, libres]) => ({ nombre, libres }))
+      .map(([nombre, info]) => ({
+        nombre,
+        libres: info.libres,
+        soloVencidas: info.libres > 0 && info.vigentes === 0,
+      }))
       .sort((a, b) => a.nombre.localeCompare(b.nombre))
     return { ocupados, usados, servicios }
   }, [datos])
@@ -146,17 +154,31 @@ export default function VentaRapida({ abierto, onCerrar, dark, inicial }: Props)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [datos, servicios])
 
-  // Cuentas madre que sirven: vigentes y con perfil libre. Primero las que cubren todo el periodo y están más llenas.
+  // Cuentas madre con perfil libre (incluye vencidas con alerta visual). Vigentes primero, luego vencidas.
   const candidatas = useMemo(() => {
     return (datos?.madres || [])
-      .filter((m) => (m.servicio || 'Sin nombre').trim() === servicio && diasHasta(m.fecha_vencimiento) >= 0)
+      .filter((m) => (m.servicio || 'Sin nombre').trim() === servicio)
       .map((m) => {
         const max = Number(m.max_perfiles) || perfilesPorDefecto(m.servicio)
         const enUso = ocupados[String(m.id)] || 0
-        return { ...m, max, enUso, libres: Math.max(0, max - enUso), cubre: (m.fecha_vencimiento || '') >= vence }
+        const vencida = diasHasta(m.fecha_vencimiento) < 0
+        return {
+          ...m,
+          max,
+          enUso,
+          vencida,
+          libres: Math.max(0, max - enUso),
+          cubre: !vencida && (m.fecha_vencimiento || '') >= vence,
+        }
       })
       .filter((m) => m.libres > 0)
-      .sort((a, b) => Number(b.cubre) - Number(a.cubre) || a.libres - b.libres || (b.fecha_vencimiento || '').localeCompare(a.fecha_vencimiento || ''))
+      .sort(
+        (a, b) =>
+          Number(a.vencida) - Number(b.vencida) ||
+          Number(b.cubre) - Number(a.cubre) ||
+          a.libres - b.libres ||
+          (b.fecha_vencimiento || '').localeCompare(a.fecha_vencimiento || '')
+      )
   }, [datos, servicio, ocupados, vence])
 
   const madre = candidatas.find((m) => m.id === madreId) || candidatas[0] || null
@@ -319,7 +341,9 @@ export default function VentaRapida({ abierto, onCerrar, dark, inicial }: Props)
                     }`}
                   >
                     <ServicioPunto servicio={s.nombre} /> {s.nombre}
-                    <span className={`text-xs ${servicio === s.nombre ? 'text-indigo-100' : ui.muted}`}>{s.libres}</span>
+                    <span className={`text-xs ${servicio === s.nombre ? 'text-indigo-100' : ui.muted}`}>
+                      {s.libres}{s.soloVencidas ? ' ⚠️' : ''}
+                    </span>
                   </button>
                 ))}
                 {servicios.length === 0 && <p className={`text-sm ${ui.muted}`}>Todavía no tienes cuentas madre registradas.</p>}
@@ -328,7 +352,7 @@ export default function VentaRapida({ abierto, onCerrar, dark, inicial }: Props)
 
             {sinStock && servicio && (
               <div className={`p-3 rounded-xl border text-sm ${toneClasses(dark, 'warning')}`}>
-                No hay cuentas madre vigentes con perfil libre para {servicio}. Registra otra o libera un perfil.
+                No hay cuentas madre con perfil libre para {servicio}. Registra otra o libera un perfil.
               </div>
             )}
 
@@ -377,11 +401,19 @@ export default function VentaRapida({ abierto, onCerrar, dark, inicial }: Props)
                 <select className={ui.input} value={madre.id} onChange={(e) => setMadreId(Number(e.target.value))}>
                   {candidatas.map((m) => (
                     <option key={m.id} value={m.id}>
-                      {m.correo} · {m.libres} libre(s) ({m.enUso}/{m.max}) · vence {formatearFecha(m.fecha_vencimiento)}
+                      {m.vencida ? '⚠️ VENCIDA · ' : ''}
+                      {m.correo} · {m.libres} libre(s) ({m.enUso}/{m.max}) · {m.vencida ? 'venció' : 'vence'} {formatearFecha(m.fecha_vencimiento)}
                     </option>
                   ))}
                 </select>
-                {!madre.cubre && (
+                {madre.vencida ? (
+                  <div className={`p-2.5 rounded-xl border text-xs flex items-start gap-2 ${toneClasses(dark, 'warning')}`}>
+                    <AlertTriangle size={15} className="shrink-0 mt-0.5" />
+                    <span>
+                      <strong>⚠️ Cuenta vencida - requiere renovar proveedor</strong> (venció el {formatearFecha(madre.fecha_vencimiento)}). Puedes asignar este perfil libre y luego renovar la cuenta madre en el panel.
+                    </span>
+                  </div>
+                ) : !madre.cubre && (
                   <p className={`text-xs flex items-start gap-1.5 ${dark ? 'text-amber-300' : 'text-amber-700'}`}>
                     <AlertTriangle size={14} className="shrink-0 mt-0.5" />
                     Esta cuenta vence el {formatearFecha(madre.fecha_vencimiento)}, antes que este cliente ({formatearFecha(vence)}). Renueva la cuenta madre a tiempo o elige otra.

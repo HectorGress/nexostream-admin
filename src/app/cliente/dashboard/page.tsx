@@ -31,7 +31,14 @@ import NivelCliente from '@/components/NivelCliente'
 import EstadoServicios from '@/components/EstadoServicios'
 import PedirServicio from '@/components/PedirServicio'
 import ServicioPunto from '@/components/ServicioPunto'
+import ServicioBadge from '@/components/ServicioBadge'
 import { useTema } from '@/lib/useTema'
+import {
+  CONFIG_NEGOCIO_DEFECTO,
+  obtenerConfigNegocioLocal,
+  formatearTarjeta,
+  type ConfigNegocio,
+} from '@/lib/configNegocio'
 import { toast } from 'sonner'
 
 /* ───────────────────────── Helpers visuales ───────────────────────── */
@@ -117,7 +124,15 @@ export default function ClienteDashboard() {
   const [catalogo, setCatalogo] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [copied, setCopied] = useState(false)
+  const [cfgNegocio, setCfgNegocio] = useState<ConfigNegocio>(CONFIG_NEGOCIO_DEFECTO)
   const [darkMode, setDarkMode] = useTema()
+
+  useEffect(() => {
+    const syncCfg = () => setCfgNegocio(obtenerConfigNegocioLocal())
+    syncCfg()
+    window.addEventListener('nexo-config-actualizada', syncCfg)
+    return () => window.removeEventListener('nexo-config-actualizada', syncCfg)
+  }, [])
   const [tab, setTab] = useState<'inicio' | 'cuentas' | 'pagos' | 'soporte'>('inicio')
 
   // Perfil del cliente (nombre + ID único)
@@ -253,7 +268,7 @@ export default function ClienteDashboard() {
   }
 
   const copyToClipboard = () => {
-    navigator.clipboard.writeText(clabeKlar)
+    navigator.clipboard.writeText(cfgNegocio.clabe || clabeKlar)
     setCopied(true)
     toast.success('CLABE copiada al portapapeles')
     setTimeout(() => setCopied(false), 2500)
@@ -599,36 +614,66 @@ export default function ClienteDashboard() {
             <AvisosBanner dark={darkMode} />
             <EstadoServicios dark={darkMode} />
 
-            {/* Tarjeta de Pago Klar */}
+            {/* Tarjeta de Pago Oficial (sincronizada con Configuración) */}
             <section className="rounded-2xl p-5 sm:p-6 text-white bg-gradient-to-r from-indigo-600 to-blue-600 shadow-lg shadow-indigo-600/20 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
               <div className="flex items-start gap-3">
                 <div className="w-11 h-11 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
                   <Landmark size={22} />
                 </div>
-                <div>
+                <div className="space-y-0.5">
                   <p className="text-xs text-indigo-100">Método de pago oficial</p>
-                  <h2 className="text-lg font-bold">Banca: Klar</h2>
-                  <p className="text-sm text-indigo-100">Titular: <strong className="text-white">Hector Gress Angeles</strong></p>
+                  <h2 className="text-lg font-bold">Banco: {cfgNegocio.banco}</h2>
+                  <p className="text-sm text-indigo-100 flex items-center gap-2 flex-wrap">
+                    <span>Beneficiario: <strong className="text-white">{cfgNegocio.beneficiario}</strong></span>
+                    <button
+                      type="button"
+                      onClick={() => copiar(cfgNegocio.beneficiario, 'benef-inicio', 'Beneficiario')}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/15 hover:bg-white/25 text-[11px] font-semibold text-white transition"
+                    >
+                      {copiedField === 'benef-inicio' ? <Check size={12} /> : <Copy size={12} />} Copiar
+                    </button>
+                  </p>
+                  {cfgNegocio.instrucciones_transferencia && (
+                    <p className="text-xs text-indigo-100/90 pt-0.5">{cfgNegocio.instrucciones_transferencia}</p>
+                  )}
                   {perfil?.cliente_id && (
-                    <p className="text-xs text-indigo-100 mt-1">Al pagar, avisa tu ID: <strong className="text-white">@{perfil.cliente_id}</strong></p>
+                    <p className="text-xs text-indigo-100 pt-0.5">Al pagar, avisa tu ID: <strong className="text-white">@{perfil.cliente_id}</strong></p>
                   )}
                 </div>
               </div>
 
-              <div className="flex items-center gap-3 p-3 rounded-xl bg-white/10 border border-white/20 w-full md:w-auto justify-between">
-                <div>
-                  <p className="text-[11px] text-indigo-100">CLABE interbancaria</p>
-                  <p className="font-mono text-base font-semibold tracking-wider">{clabeKlar}</p>
+              <div className="flex flex-col gap-2 w-full md:w-auto">
+                <div className="flex items-center gap-3 p-3 rounded-xl bg-white/10 border border-white/20 justify-between">
+                  <div>
+                    <p className="text-[11px] text-indigo-100">CLABE interbancaria</p>
+                    <p className="font-mono text-base font-semibold tracking-wider">{cfgNegocio.clabe || clabeKlar}</p>
+                  </div>
+                  <button
+                    onClick={copyToClipboard}
+                    className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition shrink-0 ${
+                      copied ? 'bg-emerald-400 text-emerald-950' : 'bg-white text-indigo-700 hover:bg-indigo-50'
+                    }`}
+                  >
+                    {copied ? <Check size={14} /> : <Copy size={14} />}
+                    {copied ? '¡Copiada!' : 'Copiar CLABE'}
+                  </button>
                 </div>
-                <button
-                  onClick={copyToClipboard}
-                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition ${
-                    copied ? 'bg-emerald-400 text-emerald-950' : 'bg-white text-indigo-700 hover:bg-indigo-50'
-                  }`}
-                >
-                  {copied ? <Check size={14} /> : <Copy size={14} />}
-                  {copied ? '¡Copiada!' : 'Copiar CLABE'}
-                </button>
+                {cfgNegocio.numero_tarjeta && (
+                  <div className="flex items-center gap-3 px-3 py-2 rounded-xl bg-white/10 border border-white/20 justify-between">
+                    <div>
+                      <p className="text-[10px] text-indigo-100">Número de tarjeta</p>
+                      <p className="font-mono text-sm font-semibold tracking-wider">{formatearTarjeta(cfgNegocio.numero_tarjeta)}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => copiar(cfgNegocio.numero_tarjeta, 'tarjeta-inicio', 'Número de tarjeta')}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white/90 text-indigo-700 hover:bg-white transition shrink-0"
+                    >
+                      {copiedField === 'tarjeta-inicio' ? <Check size={13} /> : <Copy size={13} />}
+                      {copiedField === 'tarjeta-inicio' ? '¡Copiada!' : 'Copiar'}
+                    </button>
+                  </div>
+                )}
               </div>
             </section>
 
@@ -782,8 +827,8 @@ export default function ClienteDashboard() {
                   return (
                     <article key={c.id} className={`p-5 rounded-2xl border space-y-3 ${ui.card}`}>
                       <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <h3 className="text-base font-semibold flex items-center gap-2"><ServicioPunto servicio={c.servicio} />{c.servicio || 'Servicio'}</h3>
+                        <div className="space-y-1">
+                          <ServicioBadge servicio={c.servicio} dark={darkMode} />
                           <p className={`text-xs ${ui.muted}`}>{textoDias(estado.dias)} · {formatearFecha(c.fecha_vencimiento)}</p>
                           <BarraDias adquisicion={c.fecha_adquisicion} vencimiento={c.fecha_vencimiento} precio={c.precio_suscripcion} dark={darkMode} />
                         </div>

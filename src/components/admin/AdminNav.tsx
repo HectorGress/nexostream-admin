@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { onAuthStateChanged } from 'firebase/auth'
-import { CalendarDays, LayoutDashboard, Inbox, Wallet, TrendingUp, LifeBuoy, History, Send, Search, Menu, Sun, Moon, Plus, Palette } from 'lucide-react'
+import { CalendarDays, LayoutDashboard, Inbox, Wallet, TrendingUp, LifeBuoy, History, Send, Search, Menu, Sun, Moon, Plus, Palette, Settings } from 'lucide-react'
 import { auth } from '@/lib/firebase'
 import { createClient } from '@/lib/supabase'
 import { llamarApi } from '@/lib/apiCliente'
@@ -23,6 +23,7 @@ const ENLACES = [
   { href: '/admin/reportes', texto: 'Reportes', icono: LifeBuoy },
   { href: '/admin/bitacora', texto: 'Bitácora', icono: History },
   { href: '/admin/telegram', texto: 'Telegram', icono: Send },
+  { href: '/admin/configuracion', texto: 'Configuración', icono: Settings },
 ]
 
 export default function AdminNav() {
@@ -40,7 +41,11 @@ export default function AdminNav() {
     const cargarMarca = () => setMarca(obtenerMarcaLocal())
     cargarMarca()
     window.addEventListener('nexo-marca-actualizada', cargarMarca)
-    return () => window.removeEventListener('nexo-marca-actualizada', cargarMarca)
+    window.addEventListener('nexo-config-actualizada', cargarMarca)
+    return () => {
+      window.removeEventListener('nexo-marca-actualizada', cargarMarca)
+      window.removeEventListener('nexo-config-actualizada', cargarMarca)
+    }
   }, [])
 
   useEffect(() => {

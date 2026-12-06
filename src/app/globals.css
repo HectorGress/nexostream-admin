@@ -119,6 +119,18 @@ body {
   --brand-primary-hover: #983717;
   --brand-primary-soft: #fdf1ec;
 }
+html[data-fondo="oscuro"] body {
+  background: var(--background);
+  color: var(--foreground);
+}
+html[data-fondo="oscuro"] .text-slate-900,
+html[data-fondo="oscuro"] .text-slate-800 {
+  color: #f5f0e8;
+}
+html[data-fondo="oscuro"] .text-slate-700,
+html[data-fondo="oscuro"] .text-slate-600 {
+  color: #d6cdc0;
+}
 html { scroll-behavior: smooth; }
 body {
   background: var(--background);

@@ -17,7 +17,7 @@ import {
   Sun, Moon, LogOut, Users, Server, Tag, LifeBuoy, Search, Plus, Copy, Check,
   Pencil, Trash2, Clock, Inbox, X, RefreshCw, ExternalLink, SearchX, Loader2,
   Send, FileText, FileImage, Unlink, Globe, UserCheck,
-  UserMinus, ChevronDown, Dices, Wallet, History, MessageCircle, ArrowRightLeft, Download
+  UserMinus, ChevronDown, Dices, Wallet, History, MessageCircle, ArrowRightLeft, Download, CalendarPlus
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import RenovarModal from '@/components/RenovarModal'
@@ -26,6 +26,8 @@ import CentroLink from '@/components/admin/CentroLink'
 import ClienteMovil, { MadreMovil } from '@/components/admin/TarjetasMovil'
 import MoverClientes from '@/components/admin/MoverClientes'
 import NotificarCambioCuenta from '@/components/admin/NotificarCambioCuenta'
+import ServicioBadge from '@/components/ServicioBadge'
+import { toast as sonnerToast } from 'sonner'
 import { useTema } from '@/lib/useTema'
 import { useDeshacer, estaPendiente } from '@/lib/deshacer'
 import { exportarCSV } from '@/lib/csv'
@@ -623,6 +625,41 @@ export default function AdminDashboard() {
     mostrarToast('ok', `Perfil liberado. Ya hay un espacio libre en ${madre?.correo || 'la cuenta madre'}.`)
   }
 
+  const copiarCampoRapido = (valor: string | null | undefined, etiqueta: string) => {
+    const limpio = String(valor || '').trim()
+    if (!limpio) return
+    navigator.clipboard.writeText(limpio)
+    sonnerToast.success(`${etiqueta} copiado`)
+  }
+
+  const handleSumar30DiasMadre = async (madre: any) => {
+    const hoy = hoyISO()
+    const baseStr = madre.fecha_vencimiento && madre.fecha_vencimiento > hoy ? madre.fecha_vencimiento : hoy
+    const [y, m, d] = String(baseStr).split('T')[0].split('-').map(Number)
+    const base = new Date(y, (m || 1) - 1, d || 1)
+    base.setDate(base.getDate() + 30)
+    const nuevaFecha = `${base.getFullYear()}-${String(base.getMonth() + 1).padStart(2, '0')}-${String(base.getDate()).padStart(2, '0')}`
+
+    const { error } = await supabase
+      .from('cuentas_madre')
+      .update({ fecha_vencimiento: nuevaFecha })
+      .eq('id', madre.id)
+
+    if (error) {
+      sonnerToast.error(`No se pudo renovar +30 días: ${error.message}`)
+      return
+    }
+
+    await registrarBitacora(
+      'editar',
+      'cuenta_madre',
+      `Sumó +30 días a ${madre.servicio || 'cuenta'} · ${madre.correo || ''} → vence ${formatearFecha(nuevaFecha)}`
+    )
+    await loadAllData()
+    window.dispatchEvent(new Event('nexo-inventario-actualizado'))
+    sonnerToast.success(`+30 días aplicados · Nuevo vencimiento: ${formatearFecha(nuevaFecha)}`)
+  }
+
   const handleUpdateReporteStatus = async (id: any, nuevoEstatus: string) => {
     const mensajeSolucion = solucionesInput[id] || ''
     
@@ -1147,12 +1184,39 @@ export default function AdminDashboard() {
                               {item.nombre_completo || '-'}
                               {item.correo && <div className={`text-[11px] font-normal ${ui.muted}`}>{item.correo}</div>}
                             </td>
-                            <td className="px-4 py-3.5 font-mono text-xs">
-                              <span className={`font-semibold ${darkMode ? 'text-indigo-300' : 'text-indigo-700'}`}>{item.correo_cuenta || item.correo || '-'}</span>
-                              <br />
-                              <span className={ui.muted}>Pass: {item.contrasena_cuenta || item.contrasena || 'S/N'}</span>
+                            <td className="px-4 py-3.5 font-mono text-xs space-y-1">
+                              <div className="flex items-center gap-1.5">
+                                <span className={`font-semibold ${darkMode ? 'text-indigo-300' : 'text-indigo-700'}`}>{item.correo_cuenta || item.correo || '-'}</span>
+                                {(item.correo_cuenta || item.correo) && (
+                                  <button
+                                    type="button"
+                                    onClick={() => copiarCampoRapido(item.correo_cuenta || item.correo, 'Correo')}
+                                    className="p-1 rounded hover:bg-slate-200/60 dark:hover:bg-slate-700/60 transition opacity-70 hover:opacity-100"
+                                    title="Copiar correo"
+                                    aria-label="Copiar correo"
+                                  >
+                                    <Copy size={12} />
+                                  </button>
+                                )}
+                              </div>
+                              <div className={`flex items-center gap-1.5 ${ui.muted}`}>
+                                <span>Pass: {item.contrasena_cuenta || item.contrasena || 'S/N'}</span>
+                                {(item.contrasena_cuenta || item.contrasena) && (
+                                  <button
+                                    type="button"
+                                    onClick={() => copiarCampoRapido(item.contrasena_cuenta || item.contrasena, 'Contraseña')}
+                                    className="p-1 rounded hover:bg-slate-200/60 dark:hover:bg-slate-700/60 transition opacity-70 hover:opacity-100"
+                                    title="Copiar contraseña"
+                                    aria-label="Copiar contraseña"
+                                  >
+                                    <Copy size={12} />
+                                  </button>
+                                )}
+                              </div>
                             </td>
-                            <td className="px-4 py-3.5 font-semibold">{item.servicio || '-'}</td>
+                            <td className="px-4 py-3.5">
+                              <ServicioBadge servicio={item.servicio} dark={darkMode} />
+                            </td>
                             <td className="px-4 py-3.5 font-mono text-xs">{item.perfil_asignado || '-'} <span className={ui.muted}>(PIN: {item.pin_perfil || 'S/N'})</span></td>
                             <td className={`px-4 py-3.5 font-semibold whitespace-nowrap ${darkMode ? 'text-emerald-300' : 'text-emerald-700'}`}>${item.precio_suscripcion || 0} MXN</td>
                             <td className="px-4 py-3.5 whitespace-nowrap">
@@ -1287,11 +1351,38 @@ export default function AdminDashboard() {
                             {item.codigo_panel || '-'}
                             {item.panel_url && <div className="mt-1"><Pill dark={darkMode} tone="info"><Globe size={12} /> Con panel</Pill></div>}
                           </td>
-                          <td className="px-4 py-3.5 font-semibold">{item.servicio || '-'}</td>
-                          <td className="px-4 py-3.5 font-mono text-xs">
-                            <span className={`font-semibold ${darkMode ? 'text-indigo-300' : 'text-indigo-700'}`}>{item.correo || '-'}</span>
-                            <br />
-                            <span className={ui.muted}>Pass: {item.contrasena || 'S/N'}</span>
+                          <td className="px-4 py-3.5">
+                            <ServicioBadge servicio={item.servicio} dark={darkMode} />
+                          </td>
+                          <td className="px-4 py-3.5 font-mono text-xs space-y-1">
+                            <div className="flex items-center gap-1.5">
+                              <span className={`font-semibold ${darkMode ? 'text-indigo-300' : 'text-indigo-700'}`}>{item.correo || '-'}</span>
+                              {item.correo && (
+                                <button
+                                  type="button"
+                                  onClick={() => copiarCampoRapido(item.correo, 'Correo')}
+                                  className="p-1 rounded hover:bg-slate-200/60 dark:hover:bg-slate-700/60 transition opacity-70 hover:opacity-100"
+                                  title="Copiar correo"
+                                  aria-label="Copiar correo"
+                                >
+                                  <Copy size={12} />
+                                </button>
+                              )}
+                            </div>
+                            <div className={`flex items-center gap-1.5 ${ui.muted}`}>
+                              <span>Pass: {item.contrasena || 'S/N'}</span>
+                              {item.contrasena && (
+                                <button
+                                  type="button"
+                                  onClick={() => copiarCampoRapido(item.contrasena, 'Contraseña')}
+                                  className="p-1 rounded hover:bg-slate-200/60 dark:hover:bg-slate-700/60 transition opacity-70 hover:opacity-100"
+                                  title="Copiar contraseña"
+                                  aria-label="Copiar contraseña"
+                                >
+                                  <Copy size={12} />
+                                </button>
+                              )}
+                            </div>
                           </td>
                           <td className="px-4 py-3.5 min-w-[210px] align-top">
                             {(() => {
@@ -1345,6 +1436,16 @@ export default function AdminDashboard() {
                           </td>
                           <td className="px-4 py-3.5">
                             <div className="flex items-center justify-end gap-1 whitespace-nowrap">
+                              <button
+                                type="button"
+                                onClick={() => handleSumar30DiasMadre(item)}
+                                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition ${
+                                  darkMode ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/20' : 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
+                                }`}
+                                title="Sumar +30 días de vigencia al proveedor"
+                              >
+                                <CalendarPlus size={14} /> +30d
+                              </button>
                               <button onClick={() => { setEditingItem(item); setFormData(item); setIsModalOpen(true); }} className={ui.iconBtn} title="Editar" aria-label="Editar">
                                 <Pencil size={16} />
                               </button>

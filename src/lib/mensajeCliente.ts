@@ -1,5 +1,6 @@
 import { formatearFecha } from '@/lib/cuentas'
 import { obtenerMarcaLocal } from '@/lib/configPublico'
+import { obtenerConfigNegocioLocal, formatearTarjeta } from '@/lib/configNegocio'
 
 export type TipoPlantilla = 'entrega' | 'renovacion' | 'cambioClave'
 
@@ -33,7 +34,8 @@ export const PLANTILLAS_DEFECTO: Record<TipoPlantilla, string> = {
 
 export function aplicarPlantilla(plantilla: string, c: any, negocio?: string): string {
   const marca = obtenerMarcaLocal()
-  const nombreNegocio = negocio || marca.nombre || 'NexoStream'
+  const cfg = obtenerConfigNegocioLocal()
+  const nombreNegocio = negocio || cfg.nombre_plataforma || marca.nombre || 'NexoStream'
   const mapa: Record<string, string> = {
     '{cliente}': c?.nombre_completo || c?.nombre || 'Cliente',
     '{plataforma}': c?.servicio || c?.plataforma || 'N/A',
@@ -42,6 +44,11 @@ export function aplicarPlantilla(plantilla: string, c: any, negocio?: string): s
     '{perfil}': c?.perfil_asignado || 'N/A',
     '{pin}': c?.pin_perfil || 'Sin PIN',
     '{vencimiento}': formatearFecha(c?.fecha_vencimiento),
+    '{banco}': cfg.banco || 'Klar',
+    '{clabe}': cfg.clabe || '',
+    '{tarjeta}': formatearTarjeta(cfg.numero_tarjeta) || '',
+    '{beneficiario}': cfg.beneficiario || '',
+    '{instrucciones}': cfg.instrucciones_transferencia || '',
     '{negocio}': nombreNegocio,
   }
   return Object.entries(mapa).reduce(

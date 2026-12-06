@@ -2,20 +2,50 @@
 
 import { useEffect } from 'react'
 import { Toaster } from 'sonner'
-import { aplicarColorMarcaCSS, obtenerMarcaLocal } from '@/lib/configPublico'
+import { createClient } from '@/lib/supabase'
+import {
+  aplicarTemaGlobalCSS,
+  cargarConfigNegocioRemota,
+  guardarConfigNegocioLocal,
+  normalizarConfigNegocio,
+  obtenerConfigNegocioLocal,
+} from '@/lib/configNegocio'
 
 export default function BrandProvider() {
   useEffect(() => {
-    const aplicar = () => {
-      const m = obtenerMarcaLocal()
-      aplicarColorMarcaCSS(m.colorPrincipal)
-    }
-    aplicar()
-    window.addEventListener('nexo-marca-actualizada', aplicar)
-    window.addEventListener('storage', aplicar)
+    // 1. Aplica de inmediato la configuración local para evitar parpadeo
+    aplicarTemaGlobalCSS(obtenerConfigNegocioLocal())
+
+    // 2. Carga la configuración global desde Supabase (/api/configuracion)
+    cargarConfigNegocioRemota()
+
+    // 3. Escucha cambios en vivo desde Supabase Realtime y eventos locales
+    const supabase = createClient()
+    const canal = supabase
+      .channel('configuracion-negocio-live')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'configuracion_negocio' },
+        (payload: any) => {
+          if (payload?.new) {
+            guardarConfigNegocioLocal(normalizarConfigNegocio(payload.new))
+          } else {
+            cargarConfigNegocioRemota()
+          }
+        }
+      )
+      .subscribe()
+
+    const aplicarLocal = () => aplicarTemaGlobalCSS(obtenerConfigNegocioLocal())
+    window.addEventListener('nexo-config-actualizada', aplicarLocal)
+    window.addEventListener('nexo-marca-actualizada', aplicarLocal)
+    window.addEventListener('storage', aplicarLocal)
+
     return () => {
-      window.removeEventListener('nexo-marca-actualizada', aplicar)
-      window.removeEventListener('storage', aplicar)
+      supabase.removeChannel(canal)
+      window.removeEventListener('nexo-config-actualizada', aplicarLocal)
+      window.removeEventListener('nexo-marca-actualizada', aplicarLocal)
+      window.removeEventListener('storage', aplicarLocal)
     }
   }, [])
 
