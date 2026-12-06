@@ -1,6 +1,21 @@
-// Recibe las notificaciones push y abre el panel al tocarlas.
+// Recibe las notificaciones push, abre el panel al tocarlas y evita cachear el manifiesto PWA.
 self.addEventListener('install', () => self.skipWaiting())
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()))
+
+// Nunca cachear /manifest.webmanifest ni /api/configuracion para que la PWA instalada
+// reciba siempre el nombre e icono actualizados desde Supabase.
+self.addEventListener('fetch', (event) => {
+  try {
+    const url = new URL(event.request.url)
+    if (url.pathname === '/manifest.webmanifest' || url.pathname === '/api/configuracion') {
+      event.respondWith(
+        fetch(event.request, { cache: 'no-store' }).catch(() => fetch(event.request))
+      )
+    }
+  } catch {
+    // Dejar pasar cualquier otra solicitud de forma normal
+  }
+})
 
 self.addEventListener('push', (event) => {
   let datos = {}
@@ -12,7 +27,7 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(datos.title || 'Aviso', {
       body: datos.body || '',
-      icon: '/icon-192.png',
+      icon: datos.icon || '/icon-192.png',
       badge: '/icon-192.png',
       data: { url: datos.url || '/' },
     })

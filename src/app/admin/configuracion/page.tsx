@@ -10,6 +10,7 @@ import { useAdminGuard } from '@/lib/useAdminGuard'
 import { useTema } from '@/lib/useTema'
 import { makeUi, toneClasses } from '@/lib/ui'
 import { llamarApi } from '@/lib/apiCliente'
+import { auth } from '@/lib/firebase'
 import {
   CONFIG_NEGOCIO_DEFECTO,
   obtenerConfigNegocioLocal,
@@ -67,6 +68,7 @@ export default function ConfiguracionAdminPage() {
   const [cfg, setCfg] = useState<ConfigNegocio>(CONFIG_NEGOCIO_DEFECTO)
   const [cargando, setCargando] = useState(true)
   const [guardando, setGuardando] = useState(false)
+  const [subiendoLogo, setSubiendoLogo] = useState(false)
   const [tablaPendiente, setTablaPendiente] = useState(false)
   const [copiadoSql, setCopiadoSql] = useState(false)
   const [tipoTpl, setTipoTpl] = useState<TipoPlantilla>('entrega')
@@ -106,20 +108,36 @@ export default function ConfiguracionAdminPage() {
     })
   }
 
-  const subirLogo = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const subirLogo = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0]
-    if (!f) return
-    if (!f.type.startsWith('image/')) { toast.error('Elige una imagen PNG, JPG, WebP o SVG.'); return }
-    if (f.size > 400 * 1024) { toast.error('El logo debe pesar menos de 400 KB.'); return }
-    const reader = new FileReader()
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        actualizar('logo_url', reader.result)
-        toast.success('Logo cargado. Presiona Guardar configuración.')
-      }
-    }
-    reader.readAsDataURL(f)
     e.target.value = ''
+    if (!f) return
+    if (!f.type.startsWith('image/')) { toast.error('Elige una imagen PNG (recomendado 512×512 px).'); return }
+    if (f.size > 2 * 1024 * 1024) { toast.error('El icono debe pesar menos de 2 MB.'); return }
+
+    setSubiendoLogo(true)
+    try {
+      const idToken = await auth.currentUser?.getIdToken()
+      if (!idToken) throw new Error('Inicia sesión como administrador para subir el icono.')
+
+      const form = new FormData()
+      form.append('idToken', idToken)
+      form.append('file', f)
+
+      const res = await fetch('/api/configuracion/logo', { method: 'POST', body: form })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error || 'No se pudo subir el icono.')
+
+      const siguiente = { ...cfg, logo_url: data.url }
+      setCfg(siguiente)
+      guardarConfigNegocioLocal(siguiente)
+      if (data.tablaPendiente) setTablaPendiente(true)
+      toast.success('Icono PNG subido a Supabase Storage y vinculado a la PWA')
+    } catch (err: any) {
+      toast.error(err?.message || 'Error al subir el icono')
+    } finally {
+      setSubiendoLogo(false)
+    }
   }
 
   const guardar = async (e: React.FormEvent) => {
@@ -355,18 +373,24 @@ export default function ConfiguracionAdminPage() {
               </label>
 
               <div className="space-y-2">
-                <span className={`block text-xs font-medium ${dark ? 'text-slate-300' : 'text-slate-600'}`}>URL de logo o archivo</span>
+                <span className={`block text-xs font-medium ${dark ? 'text-slate-300' : 'text-slate-600'}`}>Icono de la App (PWA) y Logo</span>
                 <div className="flex gap-2">
                   <input
                     type="text"
                     value={cfg.logo_url}
                     onChange={(e) => actualizar('logo_url', e.target.value)}
-                    placeholder="https://... o sube una imagen"
+                    placeholder="https://... o sube un PNG a Supabase Storage"
                     className={ui.input}
                   />
-                  <input ref={fileRef} type="file" accept="image/*" onChange={subirLogo} className="hidden" />
-                  <button type="button" onClick={() => fileRef.current?.click()} className={`${ui.btnGhost} shrink-0`}>
-                    <Upload size={15} /> Subir
+                  <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" onChange={subirLogo} className="hidden" />
+                  <button
+                    type="button"
+                    onClick={() => fileRef.current?.click()}
+                    disabled={subiendoLogo}
+                    className={`${ui.btnGhost} shrink-0`}
+                  >
+                    {subiendoLogo ? <Loader2 size={15} className="animate-spin" /> : <Upload size={15} />}
+                    {subiendoLogo ? 'Subiendo...' : 'Subir PNG'}
                   </button>
                   {cfg.logo_url && (
                     <button type="button" onClick={() => actualizar('logo_url', '')} className={`${ui.iconBtn} shrink-0 text-rose-500`} aria-label="Quitar logo">
@@ -374,6 +398,9 @@ export default function ConfiguracionAdminPage() {
                     </button>
                   )}
                 </div>
+                <p className={`text-[11px] ${ui.muted}`}>
+                  Recomendado para Android, iOS y PC: sube un archivo <strong>PNG cuadrado de 512×512 px</strong>. Se guarda en el bucket público <code className="font-mono">branding</code> y actualiza el icono de la app instalable.
+                </p>
                 <div className={`p-3 rounded-xl border flex items-center gap-3 ${ui.cardInner}`}>
                   {cfg.logo_url ? (
                     // eslint-disable-next-line @next/next/no-img-element
