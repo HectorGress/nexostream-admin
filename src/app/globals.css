@@ -112,7 +112,13 @@ body {
 }
 
 /* NEXO TEMA CÁLIDO: reglas finales */
-:root { --background: #faf6ef; --foreground: #1f1a16; }
+:root {
+  --background: #faf6ef;
+  --foreground: #1f1a16;
+  --brand-primary: #b9441d;
+  --brand-primary-hover: #983717;
+  --brand-primary-soft: #fdf1ec;
+}
 html { scroll-behavior: smooth; }
 body {
   background: var(--background);

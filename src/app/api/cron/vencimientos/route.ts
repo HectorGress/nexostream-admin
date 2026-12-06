@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server'
 import { sb, configurarWebPush, enviarA } from '@/lib/pushServer'
+import { avisarAdmins, telegramConfigurado } from '@/lib/telegram'
+import { textoVencimientos } from '@/lib/telegramLogic'
 import { DIAS_AVISO_VENCIMIENTO } from '@/lib/config'
 
 export const runtime = 'nodejs'
@@ -21,9 +23,7 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
     }
 
-    configurarWebPush()
     const supabase = sb()
-
     const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' })
     const limite = sumar(hoy, Math.max(...DIAS_AVISO_VENCIMIENTO))
 
@@ -38,41 +38,53 @@ export async function GET(req: Request) {
       .map((c) => ({ ...c, dias: Math.round((aUTC(c.fecha_vencimiento) - aUTC(hoy)) / 86400000) }))
       .filter((c) => DIAS_AVISO_VENCIMIENTO.includes(c.dias))
 
-    // Avisos a cada cliente
-    const porUsuario: Record<string, typeof toca> = {}
-    toca.forEach((c) => {
-      if (c.usuario_id) (porUsuario[c.usuario_id] ||= []).push(c)
-    })
-    const uids = Object.keys(porUsuario)
+    // Avisos del celular a cada cliente
     let aClientes = 0
-    if (uids.length > 0) {
-      const { data: subs } = await supabase.from('push_suscripciones').select('*').in('usuario_id', uids)
-      for (const uid of uids) {
-        const lista = porUsuario[uid]
-        const misSubs = (subs || []).filter((s) => s.usuario_id === uid)
-        const cuerpo =
-          lista.length === 1
-            ? `Tu ${lista[0].servicio || 'cuenta'} vence ${cuando(lista[0].dias)}. Renueva desde tu panel.`
-            : `Tienes ${lista.length} cuentas por vencer. Entra a tu panel para renovarlas.`
-        const r = await enviarA(misSubs, { title: 'Tu cuenta está por vencer', body: cuerpo, url: '/cliente/dashboard' })
-        aClientes += r.enviados
+    let aAdmins = 0
+    try {
+      configurarWebPush()
+      const porUsuario: Record<string, typeof toca> = {}
+      toca.forEach((c) => {
+        if (c.usuario_id) (porUsuario[c.usuario_id] ||= []).push(c)
+      })
+      const uids = Object.keys(porUsuario)
+      if (uids.length > 0) {
+        const { data: subs } = await supabase.from('push_suscripciones').select('*').in('usuario_id', uids)
+        for (const uid of uids) {
+          const lista = porUsuario[uid]
+          const misSubs = (subs || []).filter((s) => s.usuario_id === uid)
+          const cuerpo =
+            lista.length === 1
+              ? `Tu ${lista[0].servicio || 'cuenta'} vence ${cuando(lista[0].dias)}. Renueva desde tu panel.`
+              : `Tienes ${lista.length} cuentas por vencer. Entra a tu panel para renovarlas.`
+          aClientes += (await enviarA(misSubs, { title: 'Tu cuenta está por vencer', body: cuerpo, url: '/cliente/dashboard' })).enviados
+        }
+      }
+      if (toca.length > 0) {
+        const { data: subsAdmin } = await supabase.from('push_suscripciones').select('*').eq('rol', 'admin')
+        const hoyN = toca.filter((c) => c.dias === 0).length
+        aAdmins = (await enviarA(subsAdmin || [], {
+          title: 'Cuentas por vencer',
+          body: `${toca.length} cuenta(s) vencen pronto${hoyN ? ` (${hoyN} hoy)` : ''}.`,
+          url: '/admin/dashboard',
+        })).enviados
+      }
+    } catch (e) {
+      console.error('Push del cron:', e)
+    }
+
+    // Resumen con nombres para los administradores por Telegram
+    let aTelegram = 0
+    if (telegramConfigurado()) {
+      try {
+        const v = await textoVencimientos()
+        if (v.hay) aTelegram = await avisarAdmins(`🌅 <b>Buenos días</b>\n\n${v.texto}`)
+      } catch (e) {
+        console.error('Telegram del cron:', e)
       }
     }
 
-    // Resumen para los administradores
-    let aAdmins = 0
-    if (toca.length > 0) {
-      const { data: subsAdmin } = await supabase.from('push_suscripciones').select('*').eq('rol', 'admin')
-      const hoyN = toca.filter((c) => c.dias === 0).length
-      const r = await enviarA(subsAdmin || [], {
-        title: 'Cuentas por vencer',
-        body: `${toca.length} cuenta(s) vencen pronto${hoyN ? ` (${hoyN} hoy)` : ''}.`,
-        url: '/admin/dashboard',
-      })
-      aAdmins = r.enviados
-    }
-
-    return NextResponse.json({ ok: true, hoy, cuentas: toca.length, aClientes, aAdmins })
+    return NextResponse.json({ ok: true, hoy, cuentas: toca.length, aClientes, aAdmins, aTelegram })
   } catch (e: any) {
     return NextResponse.json({ error: e?.message || 'Error' }, { status: 500 })
   }

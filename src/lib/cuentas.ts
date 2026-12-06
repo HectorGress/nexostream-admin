@@ -91,3 +91,79 @@ export const normalizarUrl = (valor?: string | null): string | null => {
 
 // ID de cliente: 4 a 20 caracteres, solo minúsculas, números y guion bajo
 export const validarClienteId = (valor: string): boolean => /^[a-z0-9_]{4,20}$/.test(valor)
+
+/* ───────────── Propagación en cascada de Cuenta Madre ───────────── */
+
+export type ResultadoCascadaMadre = {
+  actualizados: any[]
+  cambiosDetectados: string[]
+  error: any
+}
+
+export async function propagarCambiosCuentaMadre(
+  supabase: any,
+  madreId: number | string,
+  anterior: Record<string, any>,
+  nuevo: Record<string, any>,
+  opciones?: { pinGeneral?: string }
+): Promise<ResultadoCascadaMadre> {
+  const patch: Record<string, any> = {}
+  const cambiosDetectados: string[] = []
+
+  const norm = (v: any) => String(v ?? '').trim()
+
+  if (norm(nuevo.correo) !== norm(anterior.correo)) {
+    patch.correo_cuenta = norm(nuevo.correo)
+    cambiosDetectados.push('Correo')
+  }
+  if (norm(nuevo.contrasena) !== norm(anterior.contrasena)) {
+    patch.contrasena_cuenta = norm(nuevo.contrasena)
+    cambiosDetectados.push('Contraseña')
+  }
+  if (norm(nuevo.servicio) !== norm(anterior.servicio)) {
+    patch.servicio = norm(nuevo.servicio)
+    cambiosDetectados.push('Servicio')
+  }
+  if (norm(nuevo.fecha_vencimiento) !== norm(anterior.fecha_vencimiento)) {
+    patch.fecha_vencimiento = nuevo.fecha_vencimiento
+    cambiosDetectados.push('Vencimiento')
+  }
+
+  const pinGeneral = norm(opciones?.pinGeneral)
+  if (pinGeneral) {
+    patch.pin_perfil = pinGeneral
+    cambiosDetectados.push('PIN')
+  }
+
+  if (
+    norm(nuevo.panel_url) !== norm(anterior.panel_url) ||
+    norm(nuevo.panel_usuario) !== norm(anterior.panel_usuario) ||
+    norm(nuevo.panel_id) !== norm(anterior.panel_id)
+  ) {
+    patch.panel_url = nuevo.panel_url || null
+    patch.panel_usuario = nuevo.panel_usuario || null
+    patch.panel_id = nuevo.panel_id || null
+    cambiosDetectados.push('Panel de códigos')
+  }
+
+  if ('estado' in anterior && nuevo.estado !== undefined && norm(nuevo.estado) !== norm(anterior.estado)) {
+    patch.estado = nuevo.estado
+    cambiosDetectados.push('Estado')
+  }
+
+  if (Object.keys(patch).length === 0) {
+    return { actualizados: [], cambiosDetectados: [], error: null }
+  }
+
+  const { data, error } = await supabase
+    .from('cuentas_clientes')
+    .update(patch)
+    .eq('cuenta_madre_id', madreId)
+    .select('*')
+
+  return {
+    actualizados: data || [],
+    cambiosDetectados,
+    error,
+  }
+}

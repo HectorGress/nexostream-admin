@@ -108,7 +108,7 @@ export default function RenovarCliente({ cuenta, uid, perfil, dark, onClose, onD
       if (errSub) throw new Error(`No se pudo subir la imagen: ${errSub.message}`)
       const url = supabase.storage.from('comprobantes').getPublicUrl(ruta).data.publicUrl
 
-      const { error: errIns } = await supabase.from('solicitudes_renovacion').insert([{
+      const { data: nueva, error: errIns } = await supabase.from('solicitudes_renovacion').insert([{
         cuenta_id: cuenta.id,
         usuario_id: uid,
         cliente_nombre: perfil?.nombre || null,
@@ -118,10 +118,10 @@ export default function RenovarCliente({ cuenta, uid, perfil, dark, onClose, onD
         monto: montoNum,
         comprobante_url: url,
         nota: nota.trim() || null,
-      }])
+      }]).select('id').single()
       if (errIns) throw new Error(errIns.message)
 
-      notificarAdmins('solicitud', `${perfil?.nombre || 'Cliente'} · ${cuenta.servicio || ''} · ${meses} mes(es)`)
+      notificarAdmins('solicitud', `${perfil?.nombre || 'Cliente'} · ${cuenta.servicio || ''} · ${meses} mes(es)`, nueva?.id)
       onDone('Solicitud enviada. Te avisaremos en cuanto revisemos tu pago.')
     } catch (err: any) {
       setError(err?.message || 'No se pudo enviar la solicitud.')

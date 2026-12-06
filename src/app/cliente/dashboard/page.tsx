@@ -32,6 +32,7 @@ import EstadoServicios from '@/components/EstadoServicios'
 import PedirServicio from '@/components/PedirServicio'
 import ServicioPunto from '@/components/ServicioPunto'
 import { useTema } from '@/lib/useTema'
+import { toast } from 'sonner'
 
 /* ───────────────────────── Helpers visuales ───────────────────────── */
 
@@ -254,12 +255,14 @@ export default function ClienteDashboard() {
   const copyToClipboard = () => {
     navigator.clipboard.writeText(clabeKlar)
     setCopied(true)
+    toast.success('CLABE copiada al portapapeles')
     setTimeout(() => setCopied(false), 2500)
   }
 
-  const copiar = (texto: string, clave: string) => {
+  const copiar = (texto: string, clave: string, etiqueta?: string) => {
     navigator.clipboard.writeText(texto)
     setCopiedField(clave)
+    toast.success(etiqueta ? `${etiqueta} copiado` : 'Copiado al portapapeles')
     setTimeout(() => setCopiedField(null), 2000)
   }
 
@@ -277,7 +280,7 @@ export default function ClienteDashboard() {
       if (c.panel_usuario) texto += `👤 *Usuario del panel:* ${c.panel_usuario}\n`
       if (c.panel_id) texto += `🆔 *ID del panel:* ${c.panel_id}\n`
     }
-    copiar(texto, `todo-${c.id}`)
+    copiar(texto, `todo-${c.id}`, 'Resumen de cuenta')
   }
 
   /* ───────── Perfil: nombre + ID único ───────── */
@@ -416,12 +419,23 @@ export default function ClienteDashboard() {
   consultarRef.current = handleConsultarEstatus
 
   // Desde "Mis cuentas": abre soporte con los datos de esa cuenta ya escritos
-  const reportarProblema = (c: any) => {
+  const reportarProblema = (c: any, motivo: 'general' | 'caida' | 'codigo' = 'general') => {
     setCorreoCuenta(c.correo_cuenta || '')
     setContrasenaCuenta(c.contrasena_cuenta || '')
     setPerfilReporte(c.perfil_asignado || '')
     setPin(c.pin_perfil || '')
-    setTitulo(`Problema con ${c.servicio || 'mi cuenta'}`)
+    if (motivo === 'caida') {
+      setTitulo(`Cuenta caída · ${c.servicio || 'mi cuenta'}`)
+      setDescripcion(`Mi cuenta de ${c.servicio || 'streaming'} (${c.perfil_asignado || 'mi perfil'}) dejó de funcionar o marca error de acceso.`)
+      toast.info('Formulario prellenado para reportar caída')
+    } else if (motivo === 'codigo') {
+      setTitulo(`Solicitar código / PIN · ${c.servicio || 'mi cuenta'}`)
+      setDescripcion(`Solicito código de verificación / PIN para iniciar sesión en ${c.servicio || 'mi cuenta'} (${c.perfil_asignado || 'mi perfil'}).`)
+      toast.info('Formulario prellenado para solicitar código o PIN')
+    } else {
+      setTitulo(`Problema con ${c.servicio || 'mi cuenta'}`)
+      setDescripcion('')
+    }
     setMsg('')
     setTab('soporte')
     if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -754,7 +768,7 @@ export default function ClienteDashboard() {
                         {valor && (
                           <button
                             type="button"
-                            onClick={() => copiar(valor, clave)}
+                            onClick={() => copiar(valor, clave, label)}
                             className={ui.iconBtn}
                             aria-label={`Copiar ${label}`}
                           >
@@ -832,6 +846,43 @@ export default function ClienteDashboard() {
                         </p>
                       )}
 
+                      {/* Copiado rápido en 1 clic */}
+                      <div className="flex flex-wrap gap-1.5">
+                        {c.correo_cuenta && (
+                          <button
+                            type="button"
+                            onClick={() => copiar(c.correo_cuenta, `q-correo-${c.id}`, 'Correo')}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition ${
+                              copiedField === `q-correo-${c.id}` ? toneClasses(darkMode, 'success') : ui.cardInner
+                            }`}
+                          >
+                            {copiedField === `q-correo-${c.id}` ? <Check size={13} /> : <Copy size={13} />} Correo
+                          </button>
+                        )}
+                        {c.contrasena_cuenta && (
+                          <button
+                            type="button"
+                            onClick={() => copiar(c.contrasena_cuenta, `q-pass-${c.id}`, 'Contraseña')}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition ${
+                              copiedField === `q-pass-${c.id}` ? toneClasses(darkMode, 'success') : ui.cardInner
+                            }`}
+                          >
+                            {copiedField === `q-pass-${c.id}` ? <Check size={13} /> : <Copy size={13} />} Contraseña
+                          </button>
+                        )}
+                        {c.pin_perfil && (
+                          <button
+                            type="button"
+                            onClick={() => copiar(c.pin_perfil, `q-pin-${c.id}`, 'PIN')}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition ${
+                              copiedField === `q-pin-${c.id}` ? toneClasses(darkMode, 'success') : ui.cardInner
+                            }`}
+                          >
+                            {copiedField === `q-pin-${c.id}` ? <Check size={13} /> : <Copy size={13} />} PIN
+                          </button>
+                        )}
+                      </div>
+
                       <div className="flex flex-wrap gap-2 pt-1">
                         <button type="button" onClick={() => setRenovarCta(c)} className={ui.btnPrimary}>
                           <Receipt size={15} /> Renovar
@@ -840,8 +891,11 @@ export default function ClienteDashboard() {
                           {copiedField === `todo-${c.id}` ? <Check size={15} /> : <Copy size={15} />}
                           {copiedField === `todo-${c.id}` ? '¡Copiado!' : 'Copiar todo'}
                         </button>
-                        <button type="button" onClick={() => reportarProblema(c)} className={ui.btnGhost}>
-                          <LifeBuoy size={15} /> Reportar problema
+                        <button type="button" onClick={() => reportarProblema(c, 'caida')} className={ui.btnGhost}>
+                          <AlertCircle size={15} /> Reportar caída
+                        </button>
+                        <button type="button" onClick={() => reportarProblema(c, 'codigo')} className={ui.btnGhost}>
+                          <KeyRound size={15} /> Pedir código / PIN
                         </button>
                       </div>
                     </article>

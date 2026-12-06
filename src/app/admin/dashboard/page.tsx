@@ -8,7 +8,7 @@ import { onAuthStateChanged, signOut } from 'firebase/auth'
 import { createClient } from '@/lib/supabase'
 import {
   hoyISO, getSemaforoStatus, ordenarPorVencimiento, formatearFecha,
-  textoDias, validarCorreo, normalizarUrl
+  textoDias, validarCorreo, normalizarUrl, propagarCambiosCuentaMadre
 } from '@/lib/cuentas'
 import type { Tone } from '@/lib/cuentas'
 import { descargarReporte } from '@/lib/reporteVenc'
@@ -25,6 +25,7 @@ import PushActivar from '@/components/PushActivar'
 import CentroLink from '@/components/admin/CentroLink'
 import ClienteMovil, { MadreMovil } from '@/components/admin/TarjetasMovil'
 import MoverClientes from '@/components/admin/MoverClientes'
+import NotificarCambioCuenta from '@/components/admin/NotificarCambioCuenta'
 import { useTema } from '@/lib/useTema'
 import { useDeshacer, estaPendiente } from '@/lib/deshacer'
 import { exportarCSV } from '@/lib/csv'
@@ -168,6 +169,12 @@ export default function AdminDashboard() {
   const supabase = createClient()
   const [programarDeshacer, nodoDeshacer] = useDeshacer(darkMode)
   const [moverMadre, setMoverMadre] = useState<any>(null)
+  const [cambioMadreModal, setCambioMadreModal] = useState<{
+    madre: any
+    clientes: any[]
+    cambios: string[]
+    pinGeneral?: string
+  } | null>(null)
 
   // Buscador global (Ctrl + K) y enlaces con ?q=
   useEffect(() => {
@@ -242,12 +249,15 @@ export default function AdminDashboard() {
     const alVolver = () => {
       if (document.visibilityState === 'visible') loadAllData()
     }
+    const alInventario = () => refrescar()
     document.addEventListener('visibilitychange', alVolver)
+    window.addEventListener('nexo-inventario-actualizado', alInventario)
 
     return () => {
       if (timer) clearTimeout(timer)
       clearInterval(intervalo)
       document.removeEventListener('visibilitychange', alVolver)
+      window.removeEventListener('nexo-inventario-actualizado', alInventario)
       supabase.removeChannel(channel)
     }
   }, [loading])
@@ -496,12 +506,51 @@ export default function AdminDashboard() {
       }
     } else if (tab === 'madres') {
       await registrarBitacora(editando ? 'editar' : 'crear', 'cuenta_madre', `${formData.servicio} · ${formData.correo}`)
+
+      if (editando && editingItem?.id) {
+        const madreActualizada = {
+          ...editingItem,
+          proveedor: (formData.proveedor || '').trim(),
+          servicio: (formData.servicio || '').trim(),
+          correo: (formData.correo || '').trim(),
+          contrasena: (formData.contrasena || '').trim(),
+          fecha_adquisicion: formData.fecha_adquisicion || hoyISO(),
+          fecha_vencimiento: formData.fecha_vencimiento || '',
+          panel_url: (formData.panel_url || '').trim() ? normalizarUrl(formData.panel_url) : null,
+          panel_usuario: (formData.panel_usuario || '').trim() || null,
+          panel_id: (formData.panel_id || '').trim() || null,
+        }
+        const pinCascada = String(formData.pin_cascada || '').trim()
+        const cascada = await propagarCambiosCuentaMadre(
+          supabase,
+          editingItem.id,
+          editingItem,
+          madreActualizada,
+          { pinGeneral: pinCascada }
+        )
+        if (cascada.error) {
+          mostrarToast('error', `Cuenta madre guardada, pero falló la sincronización de clientes: ${cascada.error.message}`)
+        } else if (cascada.cambiosDetectados.length > 0 && cascada.actualizados.length > 0) {
+          await registrarBitacora(
+            'editar',
+            'cuenta_madre',
+            `Propagó (${cascada.cambiosDetectados.join(', ')}) a ${cascada.actualizados.length} perfil(es) de ${madreActualizada.correo}`
+          )
+          setCambioMadreModal({
+            madre: madreActualizada,
+            clientes: cascada.actualizados,
+            cambios: cascada.cambiosDetectados,
+            pinGeneral: pinCascada || undefined,
+          })
+        }
+      }
     }
 
     setIsModalOpen(false)
     setEditingItem(null)
     setFormData({})
     await loadAllData()
+    window.dispatchEvent(new Event('nexo-inventario-actualizado'))
     setGuardando(false)
   }
 
@@ -536,6 +585,7 @@ export default function AdminDashboard() {
         )
       }
       await loadAllData()
+      window.dispatchEvent(new Event('nexo-inventario-actualizado'))
     }
   }
 
@@ -569,6 +619,7 @@ export default function AdminDashboard() {
       `${item.nombre_completo || 'Cliente'} liberó ${item.perfil_asignado || 'su perfil'} de ${madre?.correo || 'su cuenta madre'} (${item.servicio || ''})`
     )
     await loadAllData()
+    window.dispatchEvent(new Event('nexo-inventario-actualizado'))
     mostrarToast('ok', `Perfil liberado. Ya hay un espacio libre en ${madre?.correo || 'la cuenta madre'}.`)
   }
 
@@ -1569,6 +1620,20 @@ export default function AdminDashboard() {
                     <Field dark={darkMode} label="Contraseña *">
                       <input type="text" required placeholder="Contraseña" value={formData.contrasena || ''} onChange={(e) => setFormData({...formData, contrasena: e.target.value})} className={ui.input} />
                     </Field>
+                    {editingItem?.id && (
+                      <Field dark={darkMode} label="Actualizar PIN en todos los perfiles vinculados (opcional)">
+                        <input
+                          type="text"
+                          placeholder="Déjalo vacío para conservar el PIN actual de cada cliente"
+                          value={formData.pin_cascada || ''}
+                          onChange={(e) => setFormData({ ...formData, pin_cascada: e.target.value })}
+                          className={`${ui.input} font-mono`}
+                        />
+                        <p className={`text-[11px] mt-1 ${ui.muted}`}>
+                          Al guardar, los cambios en correo, contraseña, PIN, fecha de vencimiento o panel se propagan automáticamente a los clientes vinculados.
+                        </p>
+                      </Field>
+                    )}
                     <div className="grid grid-cols-2 gap-3">
                       <Field dark={darkMode} label="Fecha de adquisición *">
                         <input type="date" required value={formData.fecha_adquisicion || ''} onChange={(e) => setFormData({...formData, fecha_adquisicion: e.target.value})} className={ui.input} />
@@ -1852,7 +1917,17 @@ export default function AdminDashboard() {
             clientes={cuentasClientes}
             dark={darkMode}
             onClose={() => setMoverMadre(null)}
-            onDone={async (t: string) => { setMoverMadre(null); await loadAllData(); mostrarToast('ok', t) }}
+            onDone={async (t: string) => { setMoverMadre(null); await loadAllData(); window.dispatchEvent(new Event('nexo-inventario-actualizado')); mostrarToast('ok', t) }}
+          />
+        )}
+        {cambioMadreModal && (
+          <NotificarCambioCuenta
+            madre={cambioMadreModal.madre}
+            clientes={cambioMadreModal.clientes}
+            cambios={cambioMadreModal.cambios}
+            pinGeneral={cambioMadreModal.pinGeneral}
+            dark={darkMode}
+            onClose={() => setCambioMadreModal(null)}
           />
         )}
         {nodoDeshacer}

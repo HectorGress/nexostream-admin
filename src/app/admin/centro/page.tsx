@@ -2,19 +2,21 @@
 
 import { useState } from 'react'
 import { useTema } from '@/lib/useTema'
-import { Inbox, Megaphone, Gift, ShoppingBag, Activity } from 'lucide-react'
+import { Inbox, Megaphone, Gift, ShoppingBag, Activity, UserPlus } from 'lucide-react'
 import { useAdminGuard } from '@/lib/useAdminGuard'
 import { makeUi, Skeleton } from '@/lib/ui'
 import SolicitudesAdmin from '@/components/admin/SolicitudesAdmin'
 import AvisosAdmin from '@/components/admin/AvisosAdmin'
 import ReferidosAdmin from '@/components/admin/ReferidosAdmin'
 import PedidosAdmin from '@/components/admin/PedidosAdmin'
+import InteresadosAdmin from '@/components/admin/InteresadosAdmin'
 import EstadoServiciosAdmin from '@/components/admin/EstadoServiciosAdmin'
 import PushActivar from '@/components/PushActivar'
 
 const TABS = [
   { id: 'solicitudes', nombre: 'Solicitudes de renovación', icono: Inbox },
   { id: 'pedidos', nombre: 'Pedidos', icono: ShoppingBag },
+  { id: 'interesados', nombre: 'Interesados', icono: UserPlus },
   { id: 'avisos', nombre: 'Avisos', icono: Megaphone },
   { id: 'estado', nombre: 'Estado de servicios', icono: Activity },
   { id: 'referidos', nombre: 'Referidos', icono: Gift },
@@ -44,7 +46,7 @@ export default function CentroPage() {
           <div className="flex items-center gap-3">
             <div>
               <h1 className="text-2xl font-bold tracking-tight">Centro del cliente</h1>
-              <p className={`text-sm ${ui.muted}`}>Pagos con comprobante, pedidos, avisos, estado de servicios y referidos.</p>
+              <p className={`text-sm ${ui.muted}`}>Pagos con comprobante, pedidos, interesados, avisos, estado de servicios y referidos.</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -73,6 +75,7 @@ export default function CentroPage() {
 
         {tab === 'solicitudes' && <SolicitudesAdmin dark={darkMode} />}
         {tab === 'pedidos' && <PedidosAdmin dark={darkMode} />}
+        {tab === 'interesados' && <InteresadosAdmin dark={darkMode} />}
         {tab === 'avisos' && <AvisosAdmin dark={darkMode} />}
         {tab === 'estado' && <EstadoServiciosAdmin dark={darkMode} />}
         {tab === 'referidos' && <ReferidosAdmin dark={darkMode} />}
