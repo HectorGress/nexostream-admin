@@ -6,12 +6,9 @@ import { ArrowRight, MessageCircle, ChevronDown, Loader2, Check, Flame, Sparkles
 import { createClient } from '@/lib/supabase'
 import { WHATSAPP_ADMIN } from '@/lib/config'
 import { SERVICIOS } from '@/lib/configExtra'
-import { PUBLICO, PASOS, BENEFICIOS, PREGUNTAS, claveServicio } from '@/lib/configPublico'
+import { PUBLICO, PASOS, BENEFICIOS, PREGUNTAS } from '@/lib/configPublico'
 import { CONFIG_NEGOCIO_DEFECTO, obtenerConfigNegocioLocal } from '@/lib/configNegocio'
 import {
-  CATEGORIAS_INDIVIDUALES,
-  esCombo,
-  categoriaNormalizada,
   parsearCombo,
   extraerDuracionTexto,
 } from '@/lib/catalogoHelpers'
@@ -19,13 +16,34 @@ import ServicioPunto from '@/components/ServicioPunto'
 import ServicioBadge from '@/components/ServicioBadge'
 import EstadoServicios from '@/components/EstadoServicios'
 
-const ORDEN_GRUPOS = [...CATEGORIAS_INDIVIDUALES, 'Cuentas completas']
+type ServicioPublico = {
+  id: number
+  nombre: string
+  categoria: string
+  precio: number
+  descripcion?: string | null
+  categoria_grupo?: string
+  libres: number
+  semaforo: 'disponible' | 'ultimos' | 'bajo_pedido' | 'agotado'
+  etiqueta: string
+}
+
+type GrupoPublico = { nombre: string; items: ServicioPublico[] }
+
+function estiloSemaforo(s: ServicioPublico['semaforo']) {
+  if (s === 'disponible') return { box: 'bg-emerald-50 border-emerald-200 text-emerald-700', dot: 'bg-emerald-500' }
+  if (s === 'ultimos') return { box: 'bg-amber-50 border-amber-200 text-amber-800', dot: 'bg-amber-500' }
+  if (s === 'bajo_pedido') return { box: 'bg-sky-50 border-sky-200 text-sky-700', dot: 'bg-sky-500' }
+  return { box: 'bg-rose-50 border-rose-200 text-rose-700', dot: 'bg-rose-500' }
+}
 
 const wa = (texto: string) => `https://wa.me/${WHATSAPP_ADMIN}?text=${encodeURIComponent(texto)}`
 
 export default function PaginaPublica() {
-  const [catalogo, setCatalogo] = useState<any[] | null>(null)
-  const [disp, setDisp] = useState<Record<string, string>>({})
+  const [cargando, setCargando] = useState(true)
+  const [combos, setCombos] = useState<any[]>([])
+  const [categorias, setCategorias] = useState<GrupoPublico[]>([])
+  const [categoriaActiva, setCategoriaActiva] = useState<string>('Todas')
   const [marca, setMarca] = useState({ nombre: CONFIG_NEGOCIO_DEFECTO.nombre_plataforma, logo: '' })
   const [nombre, setNombre] = useState('')
   const [telefono, setTelefono] = useState('')
@@ -42,40 +60,52 @@ export default function PaginaPublica() {
     }
     syncMarca()
     window.addEventListener('nexo-config-actualizada', syncMarca)
-    const supabase = createClient()
-    const cargarCatalogo = () => {
-      supabase
-        .from('servicios_catalogo')
-        .select('id, nombre, categoria, precio, descripcion')
-        .eq('activo', true)
-        .order('id', { ascending: true })
-        .then(({ data }: any) => setCatalogo(data || []))
+
+    const cargarTodo = () => {
+      fetch('/api/publico/disponibilidad', { cache: 'no-store' })
+        .then((r) => r.json())
+        .then((j) => {
+          if (Array.isArray(j?.combos)) setCombos(j.combos)
+          if (Array.isArray(j?.categorias)) setCategorias(j.categorias)
+        })
+        .catch(() => undefined)
+        .finally(() => setCargando(false))
     }
-    cargarCatalogo()
+
+    cargarTodo()
+
+    const supabase = createClient()
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const refrescar = () => {
+      if (timer) clearTimeout(timer)
+      timer = setTimeout(cargarTodo, 350)
+    }
+
     const canal = supabase
       .channel('publico-catalogo-live')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'servicios_catalogo' }, cargarCatalogo)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'servicios_catalogo' }, refrescar)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'cuentas_madre' }, refrescar)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'cuentas_clientes' }, refrescar)
       .subscribe()
 
-    fetch('/api/publico/disponibilidad', { cache: 'no-store' })
-      .then((r) => r.json())
-      .then((j) => setDisp(j.disponibilidad || {}))
-      .catch(() => undefined)
     return () => {
+      if (timer) clearTimeout(timer)
       window.removeEventListener('nexo-config-actualizada', syncMarca)
       supabase.removeChannel(canal)
     }
   }, [])
 
-  const combos = (catalogo || []).filter((i) => esCombo(i))
-  const individuales = (catalogo || []).filter((i) => !esCombo(i))
-  const grupos = ORDEN_GRUPOS
-    .map((cat) => ({
-      id: cat,
-      titulo: cat,
-      items: individuales.filter((i) => categoriaNormalizada(i) === cat),
-    }))
-    .filter((g) => g.items.length > 0)
+  const categoriasVisibles =
+    categoriaActiva === 'Todas'
+      ? categorias
+      : categorias.filter((g) => g.nombre === categoriaActiva)
+
+  const nombresSelect = Array.from(
+    new Set([
+      ...combos.map((c) => c.nombre as string),
+      ...categorias.flatMap((g) => g.items.map((i) => i.nombre)),
+    ])
+  )
 
   const enviar = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -245,59 +275,111 @@ export default function PaginaPublica() {
         </section>
       )}
 
-      {/* Servicios y precios */}
+      {/* Catálogo Completo por Categoría con Semáforo en Tiempo Real */}
       <section id="precios" className="bg-white border-y border-slate-200">
-        <div className="max-w-6xl mx-auto px-5 py-16 space-y-10">
-          <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="max-w-6xl mx-auto px-5 py-16 space-y-8">
+          <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <h2 className="text-3xl md:text-4xl">Servicios individuales</h2>
-              <p className="text-slate-600 mt-1">Streaming, música y herramientas IA al mejor precio. Si no hay lugar ahora, te avisamos.</p>
+              <h2 className="text-3xl md:text-4xl">Catálogo completo por categoría</h2>
+              <p className="text-slate-600 mt-1">
+                Streaming, música e IA con disponibilidad en tiempo real. Elige tu servicio y pídelo en un clic.
+              </p>
             </div>
             <EstadoServicios dark={false} />
           </div>
 
-          {catalogo === null ? (
-            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {[0, 1, 2, 3, 4, 5].map((i) => <div key={i} className="h-32 rounded-xl bg-slate-100 animate-pulse" />)}
+          {/* Filtros rápidos de categoría */}
+          {categorias.length > 1 && (
+            <div className="flex flex-wrap gap-2">
+              {['Todas', ...categorias.map((c) => c.nombre)].map((cat) => {
+                const activa = categoriaActiva === cat
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setCategoriaActiva(cat)}
+                    className={`px-4 py-2 rounded-full text-xs font-semibold border transition ${
+                      activa
+                        ? 'bg-indigo-600 border-indigo-600 text-white shadow-xs'
+                        : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                )
+              })}
             </div>
-          ) : grupos.length === 0 ? (
+          )}
+
+          {cargando ? (
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {[0, 1, 2, 3, 4, 5].map((i) => <div key={i} className="h-40 rounded-2xl bg-slate-100 animate-pulse" />)}
+            </div>
+          ) : categoriasVisibles.length === 0 ? (
             <p className="text-slate-600">Estamos preparando el catálogo. Mientras tanto, déjanos tus datos abajo y te contactamos.</p>
           ) : (
-            grupos.map((g) => (
-              <div key={g.id} className="space-y-3">
+            categoriasVisibles.map((g) => (
+              <div key={g.nombre} className="space-y-4">
                 <div className="flex items-center justify-between border-b border-slate-200 pb-2">
-                  <h3 className="text-sm font-bold uppercase tracking-wider text-slate-700">{g.titulo}</h3>
-                  <span className="text-xs text-slate-500">{g.items.length} opciones</span>
+                  <h3 className="text-sm font-bold uppercase tracking-wider text-slate-800">{g.nombre}</h3>
+                  <span className="text-xs font-medium text-slate-500">{g.items.length} servicios</span>
                 </div>
                 <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
                   {g.items.map((i) => {
-                    const clave = claveServicio(i.nombre)
-                    const estado = clave ? disp[clave] : undefined
                     const duracion = extraerDuracionTexto(i.nombre, i.descripcion)
+                    const sem = estiloSemaforo(i.semaforo)
                     return (
-                      <div key={i.id || i.nombre} className="rounded-xl border border-slate-200 bg-slate-50 p-5 flex flex-col">
+                      <div key={i.id || i.nombre} className="rounded-2xl border border-slate-200 bg-slate-50 p-5 flex flex-col hover:border-indigo-300 transition">
                         <div className="flex items-center justify-between gap-2">
                           <ServicioBadge servicio={i.nombre} dark={false} />
-                          <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-600">
+                          <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-white border border-slate-200 text-slate-600 shrink-0">
                             {duracion}
                           </span>
                         </div>
-                        {i.descripcion && <p className="text-sm text-slate-600 mt-2">{i.descripcion}</p>}
+
+                        {i.descripcion && <p className="text-sm text-slate-600 mt-2.5">{i.descripcion}</p>}
+
+                        {/* Badge de semáforo en tiempo real */}
+                        <div className="mt-3">
+                          <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold ${sem.box}`}>
+                            <span className={`w-2 h-2 rounded-full shrink-0 ${sem.dot}`} aria-hidden="true" />
+                            {i.etiqueta}
+                          </span>
+                        </div>
+
                         <div className="mt-auto pt-4 flex items-end justify-between gap-3">
                           <div>
                             <p className="text-2xl font-bold" style={{ fontFamily: 'var(--font-display)' }}>
-                              ${i.precio}<span className="text-sm font-normal text-slate-500"> MXN</span>
+                              ${i.precio}
+                              <span className="text-sm font-normal text-slate-500"> MXN</span>
                             </p>
-                            {estado && (
-                              <p className={`text-xs font-medium mt-0.5 ${estado === 'agotado' ? 'text-rose-600' : estado === 'pocos' ? 'text-amber-700' : 'text-emerald-700'}`}>
-                                {estado === 'agotado' ? 'Sin lugar por ahora' : estado === 'pocos' ? 'Quedan pocos' : 'Disponible'}
-                              </p>
-                            )}
+                            <p className="text-[11px] text-slate-500">Plan {duracion}</p>
                           </div>
                           {WHATSAPP_ADMIN ? (
-                            <a href={wa(`Hola, quiero ${i.nombre} ($${i.precio} MXN).`)} target="_blank" rel="noopener noreferrer" className="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700">Pedir</a>
+                            <a
+                              href={wa(`Hola, quiero contratar ${i.nombre} ($${i.precio} MXN · ${duracion}).`)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className={`px-4 py-2 rounded-lg text-sm font-semibold transition shrink-0 ${
+                                i.semaforo === 'agotado'
+                                  ? 'bg-slate-200 text-slate-700 hover:bg-slate-300'
+                                  : 'bg-indigo-600 text-white hover:bg-indigo-700'
+                              }`}
+                            >
+                              {i.semaforo === 'agotado' ? 'Avisarme' : 'Pedir'}
+                            </a>
                           ) : (
-                            <a href="#contacto" onClick={() => setServicio(i.nombre)} className="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700">Pedir</a>
+                            <a
+                              href="#contacto"
+                              onClick={() => setServicio(i.nombre)}
+                              className={`px-4 py-2 rounded-lg text-sm font-semibold transition shrink-0 ${
+                                i.semaforo === 'agotado'
+                                  ? 'bg-slate-200 text-slate-700 hover:bg-slate-300'
+                                  : 'bg-indigo-600 text-white hover:bg-indigo-700'
+                              }`}
+                            >
+                              {i.semaforo === 'agotado' ? 'Avisarme' : 'Pedir'}
+                            </a>
                           )}
                         </div>
                       </div>
@@ -379,7 +461,7 @@ export default function PaginaPublica() {
               <input value={telefono} onChange={(e) => setTelefono(e.target.value)} required type="tel" inputMode="numeric" placeholder="Tu WhatsApp (10 dígitos)" className="w-full px-4 py-3 rounded-xl bg-slate-800 border border-slate-700 text-white placeholder-slate-400 outline-none focus:border-indigo-400" />
               <select value={servicio} onChange={(e) => setServicio(e.target.value)} className="w-full px-4 py-3 rounded-xl bg-slate-800 border border-slate-700 text-white outline-none focus:border-indigo-400">
                 <option value="">¿Qué te interesa? (opcional)</option>
-                {Array.from(new Set((catalogo || []).map((i) => i.nombre as string))).map((n) => <option key={n} value={n}>{n}</option>)}
+                {nombresSelect.map((n) => <option key={n} value={n}>{n}</option>)}
                 <option value="Otro">Otro</option>
               </select>
               {/* Campo trampa para bots: las personas no lo ven */}
