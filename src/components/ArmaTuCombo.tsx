@@ -2,14 +2,16 @@
 
 import { useState } from 'react'
 import { Check, Copy, MessageCircle, Sparkles } from 'lucide-react'
+import { toast } from 'sonner'
 import { makeUi, toneClasses } from '@/lib/ui'
 import { dinero } from '@/lib/extras'
 import { redondear } from '@/lib/utilidades'
 import { DESCUENTO_COMBO, WHATSAPP_ADMIN } from '@/lib/config'
+import { esCombo, esCuentaCompleta } from '@/lib/catalogoHelpers'
 
 export default function ArmaTuCombo({ catalogo, perfil, dark }: { catalogo: any[]; perfil: any; dark: boolean }) {
   const ui = makeUi(dark)
-  const opciones = catalogo.filter((c) => c.categoria === 'perfil')
+  const opciones = catalogo.filter((c) => !esCombo(c) && !esCuentaCompleta(c))
   const [sel, setSel] = useState<number[]>([])
   const [copiado, setCopiado] = useState(false)
 
@@ -32,6 +34,7 @@ export default function ArmaTuCombo({ catalogo, perfil, dark }: { catalogo: any[
   const copiar = () => {
     navigator.clipboard.writeText(texto)
     setCopiado(true)
+    toast.success('Combo copiado para enviar por WhatsApp')
     setTimeout(() => setCopiado(false), 2000)
   }
 

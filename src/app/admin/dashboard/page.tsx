@@ -1770,10 +1770,13 @@ export default function AdminDashboard() {
                       <input type="text" placeholder="Nombre Servicio / Producto" value={formData.nombre || ''} onChange={(e) => setFormData({...formData, nombre: e.target.value})} className={ui.input} />
                     </Field>
                     <Field dark={darkMode} label="Categoría">
-                      <select value={formData.categoria || 'perfil'} onChange={(e) => setFormData({...formData, categoria: e.target.value})} className={ui.input}>
-                        <option value="perfil">Perfil</option>
-                        <option value="completa">Cuenta Completa</option>
+                      <select value={formData.categoria || 'Streaming'} onChange={(e) => setFormData({...formData, categoria: e.target.value})} className={ui.input}>
+                        <option value="Streaming">Streaming</option>
+                        <option value="Música">Música</option>
+                        <option value="IA y Herramientas">IA y Herramientas</option>
                         <option value="combo">Combo del Mes</option>
+                        <option value="perfil">Perfil (general)</option>
+                        <option value="completa">Cuenta Completa</option>
                       </select>
                     </Field>
                     <Field dark={darkMode} label="Precio público (MXN)">

@@ -41,9 +41,13 @@ const REGLAS: [string, string[]][] = [
   ['paramount', ['paramount']],
   ['apple', ['apple']],
   ['crunchyroll', ['crunchy']],
+  ['iptv', ['iptv', 'smarters']],
+  ['fox', ['fox']],
+  ['youtube', ['youtube']],
   ['canva', ['canva']],
   ['gemini', ['gemini']],
   ['chatgpt', ['chatgpt', 'openai']],
+  ['claude', ['claude']],
 ]
 
 export function claveServicio(nombre?: string | null): string | null {

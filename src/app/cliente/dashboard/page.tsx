@@ -39,6 +39,14 @@ import {
   formatearTarjeta,
   type ConfigNegocio,
 } from '@/lib/configNegocio'
+import {
+  CATEGORIAS_INDIVIDUALES,
+  esCombo,
+  esCuentaCompleta,
+  categoriaNormalizada,
+  parsearCombo,
+  extraerDuracionTexto,
+} from '@/lib/catalogoHelpers'
 import { toast } from 'sonner'
 
 /* ───────────────────────── Helpers visuales ───────────────────────── */
@@ -476,9 +484,15 @@ export default function ClienteDashboard() {
   }
 
   /* ───────── Datos derivados ───────── */
-  const combos = catalogo.filter(c => c.categoria === 'combo')
-  const porPerfil = catalogo.filter(c => c.categoria === 'perfil')
-  const completas = catalogo.filter(c => c.categoria === 'completa')
+  const combos = catalogo.filter((c) => esCombo(c))
+  const completas = catalogo.filter((c) => esCuentaCompleta(c))
+  const porPerfil = catalogo.filter((c) => !esCombo(c) && !esCuentaCompleta(c))
+  const gruposIndividuales = CATEGORIAS_INDIVIDUALES
+    .map((cat) => ({
+      categoria: cat,
+      items: porPerfil.filter((p) => categoriaNormalizada(p) === cat),
+    }))
+    .filter((g) => g.items.length > 0)
   const reportesAbiertos = misReportes.filter(r => (r.estatus || r.estado || 'pendiente').toLowerCase() !== 'resuelto').length
   const cuentasPorVencer = misCuentas.filter(c => {
     const l = getSemaforoStatus(c.fecha_vencimiento).label
@@ -703,49 +717,97 @@ export default function ClienteDashboard() {
             <ArmaTuCombo catalogo={catalogo} perfil={perfil} dark={darkMode} />
             {user?.uid && <ReferidosCard uid={user.uid} perfil={perfil} dark={darkMode} />}
 
-            {/* Combos Terroríficos */}
+            {/* Combos del mes ("Precios de muerte - Packs de Streaming Exclusivos") */}
             <section className="space-y-3">
-              <h2 className="text-lg font-semibold flex items-center gap-2">
-                Combos del mes
-              </h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-lg font-semibold flex items-center gap-2">
+                    <Sparkles size={18} className="text-indigo-500" /> Combos del mes · Precios de muerte
+                  </h2>
+                  <p className={`text-xs ${ui.muted}`}>Packs exclusivos de streaming: pídelos en 1 clic con precio promocional.</p>
+                </div>
+                {combos.length > 0 && <Pill dark={darkMode} tone="info">{combos.length} packs activos</Pill>}
+              </div>
               {combos.length === 0 ? (
                 <div className={`border rounded-2xl ${ui.card}`}>
                   <EmptyState dark={darkMode} icon={Sparkles} title="Aún no hay combos activos" text="Pronto publicaremos las ofertas del mes. Vuelve a revisar en unos días." />
                 </div>
               ) : (
                 <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {combos.map((item) => (
-                    <div key={item.id} className={`p-5 rounded-2xl border space-y-2 ${ui.card}`}>
-                      <Pill dark={darkMode} tone="info">Combo especial</Pill>
-                      <h3 className="text-base font-semibold">{item.nombre}</h3>
-                      <p className={`text-sm ${ui.muted}`}>{item.descripcion}</p>
-                      <div className={`text-2xl font-bold pt-1 ${darkMode ? 'text-indigo-300' : 'text-indigo-700'}`}>${item.precio} MXN</div>
-                    </div>
-                  ))}
+                  {combos.map((item) => {
+                    const meta = parsearCombo(item.descripcion)
+                    return (
+                      <div key={item.id} className={`p-5 rounded-2xl border flex flex-col gap-3 ${ui.card}`}>
+                        <div className="flex items-start justify-between gap-2">
+                          <h3 className="text-base font-semibold leading-snug">{item.nombre}</h3>
+                          {meta.ahorro && meta.ahorro > 0 ? (
+                            <Pill dark={darkMode} tone="success">Ahorras ${meta.ahorro}</Pill>
+                          ) : (
+                            <Pill dark={darkMode} tone="info">Combo</Pill>
+                          )}
+                        </div>
+                        {meta.plataformas.length > 0 ? (
+                          <div className="flex flex-wrap gap-1.5">
+                            {meta.plataformas.map((p) => (
+                              <ServicioBadge key={p} servicio={p} dark={darkMode} />
+                            ))}
+                          </div>
+                        ) : (
+                          <p className={`text-sm ${ui.muted}`}>{item.descripcion}</p>
+                        )}
+                        <div className="mt-auto pt-2 flex items-end justify-between gap-2 border-t border-slate-200/50 dark:border-slate-700/50">
+                          <div>
+                            {meta.antes && (
+                              <p className={`text-xs line-through ${ui.muted}`}>Antes ${meta.antes} MXN</p>
+                            )}
+                            <p className="text-[11px] opacity-70">{meta.duracion}</p>
+                          </div>
+                          <PedirServicio item={item} uid={user?.uid} perfil={perfil} dark={darkMode} etiquetaBoton="Pedir combo" />
+                        </div>
+                      </div>
+                    )
+                  })}
                 </div>
               )}
             </section>
 
-            {/* Precios por Perfil y Cuentas Completas */}
-            <section className="grid md:grid-cols-2 gap-6">
-              <div className={`p-5 rounded-2xl border space-y-3 ${ui.card}`}>
-                <h3 className="font-semibold">Precios por perfil · 1 mes</h3>
-                {porPerfil.length === 0 ? (
-                  <EmptyState dark={darkMode} icon={UserRound} title="Sin precios por perfil" text="Cuando el administrador los publique, los verás aquí." />
-                ) : (
-                  <div className={`divide-y max-h-72 overflow-y-auto pr-1 ${ui.divide}`}>
-                    {porPerfil.map((p) => (
-                      <div key={p.id} className="py-2.5 flex justify-between items-center text-sm">
-                        <span className="font-medium">{p.nombre}</span>
-                        <PedirServicio item={p} uid={user?.uid} perfil={perfil} dark={darkMode} />
-                      </div>
-                    ))}
-                  </div>
-                )}
+            {/* Catálogo por categorías (Streaming, Música, IA y Herramientas) */}
+            <section className="space-y-4">
+              <div>
+                <h2 className="text-lg font-semibold">Catálogo de servicios individuales</h2>
+                <p className={`text-xs ${ui.muted}`}>Pide cualquier plataforma en 1 clic con su precio exacto.</p>
               </div>
+              {gruposIndividuales.length === 0 ? (
+                <div className={`border rounded-2xl ${ui.card}`}>
+                  <EmptyState dark={darkMode} icon={UserRound} title="Sin servicios publicados" text="Cuando el administrador los publique, los verás aquí." />
+                </div>
+              ) : (
+                <div className="grid lg:grid-cols-3 gap-5">
+                  {gruposIndividuales.map((g) => (
+                    <div key={g.categoria} className={`p-5 rounded-2xl border space-y-3 ${ui.card}`}>
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="font-semibold text-sm uppercase tracking-wide">{g.categoria}</h3>
+                        <Pill dark={darkMode} tone="neutral">{g.items.length}</Pill>
+                      </div>
+                      <div className={`divide-y max-h-96 overflow-y-auto pr-1 ${ui.divide}`}>
+                        {g.items.map((p) => (
+                          <div key={p.id} className="py-2.5 flex justify-between items-center gap-2 text-sm">
+                            <div className="min-w-0">
+                              <ServicioBadge servicio={p.nombre} dark={darkMode} />
+                              <p className={`text-[11px] mt-0.5 ${ui.muted}`}>{extraerDuracionTexto(p.nombre, p.descripcion)}</p>
+                            </div>
+                            <PedirServicio item={p} uid={user?.uid} perfil={perfil} dark={darkMode} />
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
 
+              {completas.length > 0 && (
               <div className={`p-5 rounded-2xl border space-y-3 ${ui.card}`}>
-                <h3 className="font-semibold">Cuentas completas</h3>
+                <h3 className="font-semibold flex items-center gap-2"><Crown size={16} /> Cuentas completas</h3>
                 {completas.length === 0 ? (
                   <EmptyState dark={darkMode} icon={Crown} title="Sin cuentas completas" text="Cuando el administrador las publique, las verás aquí." />
                 ) : (
@@ -753,12 +815,13 @@ export default function ClienteDashboard() {
                     {completas.map((cc) => (
                       <div key={cc.id} className="py-2.5 flex justify-between items-center text-sm">
                         <span className="font-medium">{cc.nombre}</span>
-                        <span className={`font-bold ${darkMode ? 'text-emerald-300' : 'text-emerald-700'}`}>${cc.precio} MXN</span>
+                        <PedirServicio item={cc} uid={user?.uid} perfil={perfil} dark={darkMode} />
                       </div>
                     ))}
                   </div>
                 )}
               </div>
+              )}
             </section>
           </>
         )}

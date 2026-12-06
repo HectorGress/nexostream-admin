@@ -1,8 +1,9 @@
 // Servicios, colores y niveles de cliente. Cambia aquí lo que quieras.
 
 export const SERVICIOS = [
-  'Netflix', 'Max / HBO Max', 'Disney+', 'Prime Video', 'ViX', 'Spotify',
-  'Paramount+', 'Apple TV+', 'Crunchyroll', 'Canva', 'Gemini', 'ChatGPT',
+  'Netflix', 'Disney+', 'HBO Max', 'Prime Video', 'Paramount+', 'Vix',
+  'Crunchyroll', 'IPTV Smarters', 'FOX One', 'Apple TV',
+  'Spotify', 'YouTube', 'Gemini', 'ChatGPT', 'Claude', 'Canva',
 ]
 
 // Punto de color de cada plataforma (para reconocerlas de un vistazo)
@@ -14,12 +15,16 @@ export function colorServicio(nombre?: string | null): string {
   if (s.includes('prime') || s.includes('amazon')) return '#1a98ff'
   if (s.includes('vix')) return '#ff7a00'
   if (s.includes('spotify')) return '#1db954'
+  if (s.includes('youtube')) return '#ff0000'
   if (s.includes('paramount')) return '#0064ff'
   if (s.includes('apple')) return '#3a3a3c'
   if (s.includes('crunchy')) return '#f47521'
+  if (s.includes('iptv') || s.includes('smarters')) return '#0ea5e9'
+  if (s.includes('fox')) return '#0f172a'
   if (s.includes('canva')) return '#00b4bd'
   if (s.includes('gemini')) return '#4285f4'
   if (s.includes('chatgpt') || s.includes('openai')) return '#10a37f'
+  if (s.includes('claude')) return '#d97757'
   return '#a89b89'
 }
 

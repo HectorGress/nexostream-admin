@@ -14,6 +14,8 @@ import { DESCUENTO_MESES } from '@/lib/config'
 import { formatearFecha } from '@/lib/cuentas'
 import { mensajeDatos, enlaceWhatsApp } from '@/lib/mensajeCliente'
 import { notificarUsuario } from '@/lib/pushCliente'
+import { buscarPrecioCatalogo, esCombo } from '@/lib/catalogoHelpers'
+import { claveServicio } from '@/lib/configPublico'
 import ServicioPunto from '@/components/ServicioPunto'
 
 type Inicial = { nombre?: string; telefono?: string; servicio?: string }
@@ -87,6 +89,7 @@ export default function VentaRapida({ abierto, onCerrar, dark, inicial }: Props)
       .channel('venta-rapida-live')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'cuentas_clientes' }, refrescar)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'cuentas_madre' }, refrescar)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'servicios_catalogo' }, refrescar)
       .subscribe()
 
     const alEventoLocal = () => refrescar()
@@ -116,27 +119,55 @@ export default function VentaRapida({ abierto, onCerrar, dark, inicial }: Props)
       ocupados[key] = (ocupados[key] || 0) + 1
       ;(usados[key] ||= []).push(c.perfil_asignado || '')
     })
-    const libresPorServicio: Record<string, { libres: number; soloVencidas: boolean; vigentes: number }> = {}
+    const libresPorServicio: Record<string, { libres: number; soloVencidas: boolean; vigentes: number; precioCatalogo: number | null }> = {}
+
+    // 1. Agrega primero todos los servicios individuales del catálogo (con su precio configurado)
+    ;(datos?.catalogo || []).filter((k) => !esCombo(k)).forEach((k) => {
+      const s = String(k.nombre || '').trim()
+      if (!s) return
+      if (!libresPorServicio[s]) {
+        libresPorServicio[s] = { libres: 0, soloVencidas: false, vigentes: 0, precioCatalogo: Number(k.precio) || null }
+      }
+    })
+
+    // 2. Suma cupos libres reales de cada cuenta madre
     ;(datos?.madres || []).forEach((m) => {
-      const s = (m.servicio || 'Sin nombre').trim()
-      if (!libresPorServicio[s]) libresPorServicio[s] = { libres: 0, soloVencidas: false, vigentes: 0 }
-      const cupoTotal = Number(m.max_perfiles) || perfilesPorDefecto(s)
+      const sMadre = (m.servicio || 'Sin nombre').trim()
+      const cupoTotal = Number(m.max_perfiles) || perfilesPorDefecto(sMadre)
       const enUso = ocupados[String(m.id)] || 0
       const disp = Math.max(0, cupoTotal - enUso)
+      const claveMadre = claveServicio(sMadre)
+
+      // Busca si ya existe en el catálogo por nombre exacto o clave canónica (ej. "Max / HBO Max" <-> "HBO Max")
+      let destinoNombre = sMadre
+      if (!libresPorServicio[destinoNombre] && claveMadre) {
+        const coinc = Object.keys(libresPorServicio).find((k) => claveServicio(k) === claveMadre)
+        if (coinc) destinoNombre = coinc
+      }
+      if (!libresPorServicio[destinoNombre]) {
+        libresPorServicio[destinoNombre] = {
+          libres: 0,
+          soloVencidas: false,
+          vigentes: 0,
+          precioCatalogo: buscarPrecioCatalogo(datos?.catalogo || [], sMadre),
+        }
+      }
       if (disp > 0) {
-        libresPorServicio[s].libres += disp
+        libresPorServicio[destinoNombre].libres += disp
         if (diasHasta(m.fecha_vencimiento) >= 0) {
-          libresPorServicio[s].vigentes += disp
+          libresPorServicio[destinoNombre].vigentes += disp
         }
       }
     })
+
     const servicios = Object.entries(libresPorServicio)
       .map(([nombre, info]) => ({
         nombre,
         libres: info.libres,
+        precioCatalogo: info.precioCatalogo,
         soloVencidas: info.libres > 0 && info.vigentes === 0,
       }))
-      .sort((a, b) => a.nombre.localeCompare(b.nombre))
+      .sort((a, b) => Number(b.libres > 0) - Number(a.libres > 0) || a.nombre.localeCompare(b.nombre))
     return { ocupados, usados, servicios }
   }, [datos])
 
@@ -156,8 +187,13 @@ export default function VentaRapida({ abierto, onCerrar, dark, inicial }: Props)
 
   // Cuentas madre con perfil libre (incluye vencidas con alerta visual). Vigentes primero, luego vencidas.
   const candidatas = useMemo(() => {
+    const claveSel = claveServicio(servicio)
     return (datos?.madres || [])
-      .filter((m) => (m.servicio || 'Sin nombre').trim() === servicio)
+      .filter((m) => {
+        const sm = (m.servicio || 'Sin nombre').trim()
+        if (sm.toLowerCase() === servicio.trim().toLowerCase()) return true
+        return !!claveSel && claveServicio(sm) === claveSel
+      })
       .map((m) => {
         const max = Number(m.max_perfiles) || perfilesPorDefecto(m.servicio)
         const enUso = ocupados[String(m.id)] || 0
@@ -189,12 +225,11 @@ export default function VentaRapida({ abierto, onCerrar, dark, inicial }: Props)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [madre?.id, servicio, datos])
 
-  // Precio por mes según el catálogo
+  // Precio por mes según el catálogo (autocompletado exacto para Streaming, Música, IA y perfil)
   useEffect(() => {
     if (!datos || !servicio) return
-    const clave = servicio.toLowerCase().split(/[\s/]+/)[0].replace('+', '')
-    const item = datos.catalogo.find((k) => k.categoria === 'perfil' && String(k.nombre || '').toLowerCase().includes(clave))
-    setUnitario(item ? String(item.precio) : '')
+    const precio = buscarPrecioCatalogo(datos.catalogo || [], servicio)
+    setUnitario(precio !== null ? String(precio) : '')
     montoTocado.current = false
   }, [datos, servicio])
 
@@ -341,8 +376,13 @@ export default function VentaRapida({ abierto, onCerrar, dark, inicial }: Props)
                     }`}
                   >
                     <ServicioPunto servicio={s.nombre} /> {s.nombre}
+                    {s.precioCatalogo != null && (
+                      <span className={`text-[11px] font-semibold ${servicio === s.nombre ? 'text-indigo-100' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                        ${s.precioCatalogo}
+                      </span>
+                    )}
                     <span className={`text-xs ${servicio === s.nombre ? 'text-indigo-100' : ui.muted}`}>
-                      {s.libres}{s.soloVencidas ? ' ⚠️' : ''}
+                      ({s.libres}{s.soloVencidas ? ' ⚠️' : ''})
                     </span>
                   </button>
                 ))}
