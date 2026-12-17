@@ -66,6 +66,11 @@ export default function NotificarCambioCuenta({ madre, clientes, cambios, pinGen
   }
 
   const enviarPushTodos = async () => {
+    const soloCredenciales = cambios.filter((c) => c === 'Correo' || c === 'Contraseña' || c === 'PIN')
+    if (soloCredenciales.length === 0) {
+      toast.info('Solo se enviaron cambios administrativos; no requiere Push.')
+      return
+    }
     if (clientesConApp.length === 0) {
       toast.info('Ningún cliente vinculado tiene sesión en la app.')
       return
@@ -77,7 +82,7 @@ export default function NotificarCambioCuenta({ madre, clientes, cambios, pinGen
           notificarUsuario(
             c.usuario_id,
             `Actualizamos tu cuenta de ${madre.servicio || 'streaming'} 🔄`,
-            `Se actualizaron: ${cambios.join(', ')}. Entra a Mis cuentas para ver tus nuevos datos.`
+            `Nuevas credenciales (${soloCredenciales.join(', ')}). Entra a Mis cuentas para ver tus datos.`
           )
         )
       )

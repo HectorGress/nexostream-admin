@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   Landmark, Palette, Save, Loader2, Upload, Trash2, Copy, Check,
-  RotateCcw, Sun, Moon, Sparkles, Database, MessageSquareText,
+  RotateCcw, Sun, Moon, Sparkles, Database, MessageSquareText, Percent, Award, Plus,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAdminGuard } from '@/lib/useAdminGuard'
@@ -23,11 +23,11 @@ import {
 import { PLANTILLAS_DEFECTO, aplicarPlantilla, type TipoPlantilla } from '@/lib/mensajeCliente'
 
 const COLORES_PRESET = [
+  { nombre: 'Nexo Carmesí', hex: '#C4123D' },
   { nombre: 'Terracota', hex: '#b9441d' },
   { nombre: 'Índigo', hex: '#4f46e5' },
-  { nombre: 'Esmeralda', hex: '#059669' },
+  { nombre: 'Esmeralda', hex: '#21865B' },
   { nombre: 'Azul real', hex: '#2563eb' },
-  { nombre: 'Vino', hex: '#be123c' },
   { nombre: 'Ámbar', hex: '#d97706' },
   { nombre: 'Violeta', hex: '#7c3aed' },
   { nombre: 'Grafito', hex: '#334155' },
@@ -50,11 +50,15 @@ const SQL_TABLA = `create table if not exists public.configuracion_negocio (
   instrucciones_transferencia text not null default '',
   nombre_plataforma text not null default 'NexoStream',
   logo_url text not null default '',
-  color_principal text not null default '#b9441d',
+  color_principal text not null default '#C4123D',
   estilo_fondo text not null default 'crema' check (estilo_fondo in ('crema', 'blanco', 'oscuro')),
   plantillas jsonb not null default '{}'::jsonb,
+  descuentos_plataformas jsonb not null default '{"rango_1_2":5,"rango_3_4":10,"rango_5_mas":15}'::jsonb,
+  beneficios_lealtad jsonb not null default '[{"meses":3,"nombre":"Bronce (3 meses)","beneficio":"1 cuenta gratis","uso_unico":true,"activo":true},{"meses":6,"nombre":"Plata (6 meses)","beneficio":"Reembolso del 50% en cualquier compra (uso único)","uso_unico":true,"activo":true},{"meses":9,"nombre":"Oro (9 meses)","beneficio":"100% de reembolso + 1 cuenta gratis","uso_unico":true,"activo":true}]'::jsonb,
   updated_at timestamptz not null default now()
 );
+alter table public.configuracion_negocio add column if not exists descuentos_plataformas jsonb not null default '{"rango_1_2":5,"rango_3_4":10,"rango_5_mas":15}'::jsonb;
+alter table public.configuracion_negocio add column if not exists beneficios_lealtad jsonb not null default '[{"meses":3,"nombre":"Bronce (3 meses)","beneficio":"1 cuenta gratis","uso_unico":true,"activo":true},{"meses":6,"nombre":"Plata (6 meses)","beneficio":"Reembolso del 50% en cualquier compra (uso único)","uso_unico":true,"activo":true},{"meses":9,"nombre":"Oro (9 meses)","beneficio":"100% de reembolso + 1 cuenta gratis","uso_unico":true,"activo":true}]'::jsonb;
 alter table public.configuracion_negocio enable row level security;
 create policy "configuracion_negocio_select_public" on public.configuracion_negocio for select using (true);
 insert into public.configuracion_negocio (id) values (1) on conflict (id) do nothing;`
@@ -479,7 +483,188 @@ export default function ConfiguracionAdminPage() {
           </section>
         </div>
 
-        {/* ─── 3. Plantillas de mensajes WhatsApp ─── */}
+        {/* ─── 3. Descuentos y Programa de Lealtad ─── */}
+        <section className={`p-5 sm:p-6 rounded-2xl border space-y-5 ${ui.card}`}>
+          <div className="flex items-center gap-2.5">
+            <div className={`w-10 h-10 rounded-xl border flex items-center justify-center ${toneClasses(dark, 'info')}`}>
+              <Percent size={18} />
+            </div>
+            <div>
+              <h2 className="font-semibold text-base">Descuentos y Programa de Lealtad</h2>
+              <p className={`text-xs ${ui.muted}`}>
+                Ajusta los descuentos por cantidad de plataformas y los beneficios por antigüedad visibles para tus clientes en tiempo real.
+              </p>
+            </div>
+          </div>
+
+          {/* A) Descuentos por cantidad de plataformas */}
+          <div className={`p-4 rounded-xl border space-y-3 ${ui.cardInner}`}>
+            <p className="text-sm font-semibold">Descuentos por cantidad de plataformas (%)</p>
+            <div className="grid sm:grid-cols-3 gap-3">
+              <label className="block space-y-1">
+                <span className={`text-xs font-medium ${ui.muted}`}>De 1 a 2 plataformas (%)</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={cfg.descuentos_plataformas.rango_1_2}
+                  onChange={(e) =>
+                    actualizar('descuentos_plataformas', {
+                      ...cfg.descuentos_plataformas,
+                      rango_1_2: Math.max(0, Math.min(100, Number(e.target.value) || 0)),
+                    })
+                  }
+                  className={ui.input}
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className={`text-xs font-medium ${ui.muted}`}>De 3 a 4 plataformas (%)</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={cfg.descuentos_plataformas.rango_3_4}
+                  onChange={(e) =>
+                    actualizar('descuentos_plataformas', {
+                      ...cfg.descuentos_plataformas,
+                      rango_3_4: Math.max(0, Math.min(100, Number(e.target.value) || 0)),
+                    })
+                  }
+                  className={ui.input}
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className={`text-xs font-medium ${ui.muted}`}>De 5 plataformas en adelante (%)</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={cfg.descuentos_plataformas.rango_5_mas}
+                  onChange={(e) =>
+                    actualizar('descuentos_plataformas', {
+                      ...cfg.descuentos_plataformas,
+                      rango_5_mas: Math.max(0, Math.min(100, Number(e.target.value) || 0)),
+                    })
+                  }
+                  className={ui.input}
+                />
+              </label>
+            </div>
+          </div>
+
+          {/* B) Beneficios por antigüedad */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-sm font-semibold flex items-center gap-1.5">
+                <Award size={16} className="text-[var(--accent-primary)]" /> Beneficios por antigüedad / lealtad
+              </p>
+              <button
+                type="button"
+                onClick={() =>
+                  actualizar('beneficios_lealtad', [
+                    ...cfg.beneficios_lealtad,
+                    { meses: 12, nombre: 'Diamante (12 meses)', beneficio: 'Beneficio personalizado', uso_unico: true, activo: true },
+                  ])
+                }
+                className={ui.btnGhost}
+              >
+                <Plus size={14} /> Agregar nivel
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              {cfg.beneficios_lealtad.map((niv, idx) => (
+                <div key={idx} className={`p-4 rounded-xl border grid sm:grid-cols-12 gap-3 items-end ${ui.cardInner}`}>
+                  <label className="sm:col-span-2 block space-y-1">
+                    <span className={`text-xs font-medium ${ui.muted}`}>Meses</span>
+                    <input
+                      type="number"
+                      min={1}
+                      value={niv.meses}
+                      onChange={(e) => {
+                        const copia = [...cfg.beneficios_lealtad]
+                        copia[idx] = { ...niv, meses: Math.max(1, Number(e.target.value) || 1) }
+                        actualizar('beneficios_lealtad', copia)
+                      }}
+                      className={ui.input}
+                    />
+                  </label>
+                  <label className="sm:col-span-3 block space-y-1">
+                    <span className={`text-xs font-medium ${ui.muted}`}>Nombre del nivel</span>
+                    <input
+                      type="text"
+                      value={niv.nombre}
+                      onChange={(e) => {
+                        const copia = [...cfg.beneficios_lealtad]
+                        copia[idx] = { ...niv, nombre: e.target.value }
+                        actualizar('beneficios_lealtad', copia)
+                      }}
+                      className={ui.input}
+                    />
+                  </label>
+                  <label className="sm:col-span-4 block space-y-1">
+                    <span className={`text-xs font-medium ${ui.muted}`}>Beneficio</span>
+                    <input
+                      type="text"
+                      value={niv.beneficio}
+                      onChange={(e) => {
+                        const copia = [...cfg.beneficios_lealtad]
+                        copia[idx] = { ...niv, beneficio: e.target.value }
+                        actualizar('beneficios_lealtad', copia)
+                      }}
+                      className={ui.input}
+                    />
+                  </label>
+                  <div className="sm:col-span-3 flex items-center justify-between gap-2 pb-1">
+                    <label className="flex items-center gap-1.5 text-xs cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={niv.uso_unico}
+                        onChange={(e) => {
+                          const copia = [...cfg.beneficios_lealtad]
+                          copia[idx] = { ...niv, uso_unico: e.target.checked }
+                          actualizar('beneficios_lealtad', copia)
+                        }}
+                        className="h-4 w-4 accent-[var(--accent-primary)]"
+                      />
+                      Uso único
+                    </label>
+                    <label className="flex items-center gap-1.5 text-xs cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={niv.activo}
+                        onChange={(e) => {
+                          const copia = [...cfg.beneficios_lealtad]
+                          copia[idx] = { ...niv, activo: e.target.checked }
+                          actualizar('beneficios_lealtad', copia)
+                        }}
+                        className="h-4 w-4 accent-[var(--accent-primary)]"
+                      />
+                      Activo
+                    </label>
+                    {cfg.beneficios_lealtad.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          actualizar(
+                            'beneficios_lealtad',
+                            cfg.beneficios_lealtad.filter((_, i) => i !== idx)
+                          )
+                        }
+                        className={`${ui.iconBtn} text-rose-500`}
+                        aria-label="Eliminar nivel"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* ─── 4. Plantillas de mensajes WhatsApp ─── */}
         <section className={`p-5 sm:p-6 rounded-2xl border space-y-4 ${ui.card}`}>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">

@@ -3,6 +3,20 @@ import { aplicarColorMarcaCSS, guardarMarcaLocal, obtenerMarcaLocal, type Planti
 
 export type EstiloFondo = 'crema' | 'blanco' | 'oscuro'
 
+export type DescuentosPlataformas = {
+  rango_1_2: number
+  rango_3_4: number
+  rango_5_mas: number
+}
+
+export type NivelLealtad = {
+  meses: number
+  nombre: string
+  beneficio: string
+  uso_unico: boolean
+  activo: boolean
+}
+
 export type ConfigNegocio = {
   banco: string
   clabe: string
@@ -14,7 +28,21 @@ export type ConfigNegocio = {
   color_principal: string
   estilo_fondo: EstiloFondo
   plantillas: Partial<PlantillasMarca>
+  descuentos_plataformas: DescuentosPlataformas
+  beneficios_lealtad: NivelLealtad[]
 }
+
+export const DESCUENTOS_PLATAFORMAS_DEFECTO: DescuentosPlataformas = {
+  rango_1_2: 5,
+  rango_3_4: 10,
+  rango_5_mas: 15,
+}
+
+export const BENEFICIOS_LEALTAD_DEFECTO: NivelLealtad[] = [
+  { meses: 3, nombre: 'Bronce (3 meses)', beneficio: '1 cuenta gratis', uso_unico: true, activo: true },
+  { meses: 6, nombre: 'Plata (6 meses)', beneficio: 'Reembolso del 50% en cualquier compra (uso único)', uso_unico: true, activo: true },
+  { meses: 9, nombre: 'Oro (9 meses)', beneficio: '100% de reembolso + 1 cuenta gratis', uso_unico: true, activo: true },
+]
 
 export const CONFIG_NEGOCIO_STORAGE_KEY = 'nexo_config_negocio_v1'
 
@@ -26,9 +54,17 @@ export const CONFIG_NEGOCIO_DEFECTO: ConfigNegocio = {
   instrucciones_transferencia: 'Coloca tu ID o nombre en el concepto y sube tu comprobante desde tu panel.',
   nombre_plataforma: NEGOCIO_NOMBRE,
   logo_url: '',
-  color_principal: '#b9441d',
+  color_principal: '#C4123D',
   estilo_fondo: 'crema',
   plantillas: {},
+  descuentos_plataformas: { ...DESCUENTOS_PLATAFORMAS_DEFECTO },
+  beneficios_lealtad: BENEFICIOS_LEALTAD_DEFECTO.map((b) => ({ ...b })),
+}
+
+function numPorcentaje(v: any, def: number): number {
+  const n = Number(v)
+  if (isNaN(n) || n < 0 || n > 100) return def
+  return n
 }
 
 export function normalizarConfigNegocio(raw: any): ConfigNegocio {
@@ -37,6 +73,25 @@ export function normalizarConfigNegocio(raw: any): ConfigNegocio {
   const color = typeof raw?.color_principal === 'string' && /^#[0-9a-fA-F]{6}$/.test(raw.color_principal)
     ? raw.color_principal
     : CONFIG_NEGOCIO_DEFECTO.color_principal
+
+  const descRaw = raw?.descuentos_plataformas || {}
+  const descuentos_plataformas: DescuentosPlataformas = {
+    rango_1_2: numPorcentaje(descRaw.rango_1_2, DESCUENTOS_PLATAFORMAS_DEFECTO.rango_1_2),
+    rango_3_4: numPorcentaje(descRaw.rango_3_4, DESCUENTOS_PLATAFORMAS_DEFECTO.rango_3_4),
+    rango_5_mas: numPorcentaje(descRaw.rango_5_mas, DESCUENTOS_PLATAFORMAS_DEFECTO.rango_5_mas),
+  }
+
+  const lealtadRaw = Array.isArray(raw?.beneficios_lealtad) && raw.beneficios_lealtad.length > 0
+    ? raw.beneficios_lealtad
+    : BENEFICIOS_LEALTAD_DEFECTO
+
+  const beneficios_lealtad: NivelLealtad[] = lealtadRaw.map((b: any, idx: number) => ({
+    meses: Math.max(1, Number(b?.meses) || BENEFICIOS_LEALTAD_DEFECTO[idx]?.meses || 3),
+    nombre: String(b?.nombre || BENEFICIOS_LEALTAD_DEFECTO[idx]?.nombre || `Nivel ${idx + 1}`).trim(),
+    beneficio: String(b?.beneficio || BENEFICIOS_LEALTAD_DEFECTO[idx]?.beneficio || '').trim(),
+    uso_unico: typeof b?.uso_unico === 'boolean' ? b.uso_unico : true,
+    activo: typeof b?.activo === 'boolean' ? b.activo : true,
+  })).sort((a: NivelLealtad, b: NivelLealtad) => a.meses - b.meses)
 
   return {
     banco: typeof raw?.banco === 'string' && raw.banco.trim() ? raw.banco.trim() : CONFIG_NEGOCIO_DEFECTO.banco,
@@ -55,7 +110,19 @@ export function normalizarConfigNegocio(raw: any): ConfigNegocio {
     color_principal: color,
     estilo_fondo,
     plantillas: raw?.plantillas && typeof raw.plantillas === 'object' ? raw.plantillas : {},
+    descuentos_plataformas,
+    beneficios_lealtad,
   }
+}
+
+export function descuentoPorCantidadPlataformas(
+  cantidad: number,
+  descuentos: DescuentosPlataformas = DESCUENTOS_PLATAFORMAS_DEFECTO
+): number {
+  if (cantidad <= 0) return 0
+  if (cantidad <= 2) return (descuentos.rango_1_2 || 0) / 100
+  if (cantidad <= 4) return (descuentos.rango_3_4 || 0) / 100
+  return (descuentos.rango_5_mas || 0) / 100
 }
 
 export function obtenerConfigNegocioLocal(): ConfigNegocio {
@@ -82,33 +149,50 @@ export function aplicarTemaGlobalCSS(cfg: Pick<ConfigNegocio, 'color_principal' 
 
   const root = document.documentElement
   const fondo = cfg.estilo_fondo || 'crema'
+  const accent = cfg.color_principal && /^#[0-9a-fA-F]{6}$/.test(cfg.color_principal) ? cfg.color_principal : '#C4123D'
   root.setAttribute('data-fondo', fondo)
+  root.style.setProperty('--accent-primary', accent)
 
   if (fondo === 'blanco') {
-    root.style.setProperty('--background', '#ffffff')
-    root.style.setProperty('--foreground', '#0f172a')
-    root.style.setProperty('--color-white', '#ffffff')
-    root.style.setProperty('--color-slate-50', '#f8fafc')
-    root.style.setProperty('--color-slate-100', '#f1f5f9')
-    root.style.setProperty('--color-slate-200', '#e2e8f0')
-    root.style.setProperty('--color-slate-300', '#cbd5e1')
+    root.style.setProperty('--bg-main', '#FFFFFF')
+    root.style.setProperty('--bg-card', '#FFFFFF')
+    root.style.setProperty('--text-primary', '#202124')
+    root.style.setProperty('--text-secondary', '#686868')
+    root.style.setProperty('--border-subtle', '#E9E7E5')
+    root.style.setProperty('--background', '#FFFFFF')
+    root.style.setProperty('--foreground', '#202124')
+    root.style.setProperty('--color-white', '#FFFFFF')
+    root.style.setProperty('--color-slate-50', '#FFFFFF')
+    root.style.setProperty('--color-slate-100', '#F8F7F5')
+    root.style.setProperty('--color-slate-200', '#E9E7E5')
+    root.style.setProperty('--color-slate-300', '#D8D5D1')
   } else if (fondo === 'oscuro') {
-    root.style.setProperty('--background', '#14110e')
-    root.style.setProperty('--foreground', '#f5f0e8')
-    root.style.setProperty('--color-white', '#26211c')
-    root.style.setProperty('--color-slate-50', '#181411')
-    root.style.setProperty('--color-slate-100', '#231e19')
-    root.style.setProperty('--color-slate-200', '#383028')
-    root.style.setProperty('--color-slate-300', '#50463b')
+    root.style.setProperty('--bg-main', '#171719')
+    root.style.setProperty('--bg-card', '#242426')
+    root.style.setProperty('--text-primary', '#F8F7F5')
+    root.style.setProperty('--text-secondary', '#B7B7B7')
+    root.style.setProperty('--border-subtle', '#39393C')
+    root.style.setProperty('--background', '#171719')
+    root.style.setProperty('--foreground', '#F8F7F5')
+    root.style.setProperty('--color-white', '#242426')
+    root.style.setProperty('--color-slate-50', '#171719')
+    root.style.setProperty('--color-slate-100', '#242426')
+    root.style.setProperty('--color-slate-200', '#39393C')
+    root.style.setProperty('--color-slate-300', '#4A4A4F')
   } else {
-    // Crema (tema cálido original)
-    root.style.setProperty('--background', '#faf6ef')
-    root.style.setProperty('--foreground', '#1f1a16')
-    root.style.setProperty('--color-white', '#fffdf9')
-    root.style.setProperty('--color-slate-50', '#faf6ef')
-    root.style.setProperty('--color-slate-100', '#f3ede3')
-    root.style.setProperty('--color-slate-200', '#e7dfd1')
-    root.style.setProperty('--color-slate-300', '#d3c8b6')
+    // Crema (Warm Off-White oficial #F8F7F5)
+    root.style.setProperty('--bg-main', '#F8F7F5')
+    root.style.setProperty('--bg-card', '#FFFFFF')
+    root.style.setProperty('--text-primary', '#202124')
+    root.style.setProperty('--text-secondary', '#686868')
+    root.style.setProperty('--border-subtle', '#E9E7E5')
+    root.style.setProperty('--background', '#F8F7F5')
+    root.style.setProperty('--foreground', '#202124')
+    root.style.setProperty('--color-white', '#FFFFFF')
+    root.style.setProperty('--color-slate-50', '#F8F7F5')
+    root.style.setProperty('--color-slate-100', '#F1EFEC')
+    root.style.setProperty('--color-slate-200', '#E9E7E5')
+    root.style.setProperty('--color-slate-300', '#D8D5D1')
   }
 }
 

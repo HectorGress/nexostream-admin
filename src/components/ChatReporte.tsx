@@ -61,7 +61,7 @@ export default function ChatReporte({ reporteId, rol, nombre, destinoUid, dark }
   }, [abierto, reporteId])
 
   useEffect(() => {
-    if (abierto) fin.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+    if (abierto) fin.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
   }, [mensajes, abierto])
 
   // Respuestas rápidas guardadas (solo administrador)
@@ -154,8 +154,15 @@ export default function ChatReporte({ reporteId, rol, nombre, destinoUid, dark }
             </div>
           )}
 
-          <form onSubmit={enviar} className="flex gap-2">
-            <input type="text" value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Escribe un mensaje..." className={ui.input} />
+          <form onSubmit={enviar} className="flex gap-2 sticky bottom-0 pt-1">
+            <input
+              type="text"
+              value={texto}
+              onChange={(e) => setTexto(e.target.value)}
+              onFocus={() => setTimeout(() => fin.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }), 250)}
+              placeholder="Escribe un mensaje..."
+              className={ui.input}
+            />
             <button type="submit" disabled={enviando || !texto.trim()} className={ui.btnPrimary} aria-label="Enviar mensaje">
               {enviando ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
             </button>

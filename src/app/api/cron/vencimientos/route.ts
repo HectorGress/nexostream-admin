@@ -49,15 +49,28 @@ export async function GET(req: Request) {
       })
       const uids = Object.keys(porUsuario)
       if (uids.length > 0) {
-        const { data: subs } = await supabase.from('push_suscripciones').select('*').in('usuario_id', uids)
-        for (const uid of uids) {
-          const lista = porUsuario[uid]
-          const misSubs = (subs || []).filter((s) => s.usuario_id === uid)
-          const cuerpo =
-            lista.length === 1
-              ? `Tu ${lista[0].servicio || 'cuenta'} vence ${cuando(lista[0].dias)}. Renueva desde tu panel.`
-              : `Tienes ${lista.length} cuentas por vencer. Entra a tu panel para renovarlas.`
-          aClientes += (await enviarA(misSubs, { title: 'Tu cuenta está por vencer', body: cuerpo, url: '/cliente/dashboard' })).enviados
+        // Verifica qué clientes desactivaron los avisos en su perfil
+        const { data: perfiles } = await supabase.from('profiles').select('*').in('id', uids)
+        const desactivados = new Set<string>()
+        ;(perfiles || []).forEach((p: any) => {
+          if (p.avisos_activos === false || p.notificaciones_push === false) {
+            desactivados.add(p.id)
+          }
+        })
+        const uidsActivos = uids.filter((id) => !desactivados.has(id))
+
+        if (uidsActivos.length > 0) {
+          const { data: subs } = await supabase.from('push_suscripciones').select('*').in('usuario_id', uidsActivos)
+          for (const uid of uidsActivos) {
+            const lista = porUsuario[uid]
+            const misSubs = (subs || []).filter((s) => s.usuario_id === uid)
+            if (misSubs.length === 0) continue
+            const cuerpo =
+              lista.length === 1
+                ? `Tu ${lista[0].servicio || 'cuenta'} vence ${cuando(lista[0].dias)}. Renueva desde tu panel.`
+                : `Tienes ${lista.length} cuentas por vencer. Entra a tu panel para renovarlas.`
+            aClientes += (await enviarA(misSubs, { title: 'Tu cuenta está por vencer', body: cuerpo, url: '/cliente/dashboard' })).enviados
+          }
         }
       }
       if (toca.length > 0) {

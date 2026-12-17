@@ -13,6 +13,7 @@ import { MARCA_DEFECTO, obtenerMarcaLocal } from '@/lib/configPublico'
 import BuscadorGlobal from '@/components/admin/BuscadorGlobal'
 import VentaRapida from '@/components/admin/VentaRapida'
 import ConfiguracionMarca from '@/components/admin/ConfiguracionMarca'
+import LogoNexo from '@/components/LogoNexo'
 
 const ENLACES = [
   { href: '/admin/hoy', texto: 'Hoy', icono: CalendarDays },
@@ -110,14 +111,8 @@ export default function AdminNav() {
       {/* Escritorio: barra superior */}
       <header className={`hidden md:flex sticky top-0 z-40 items-center gap-2 px-4 lg:px-6 h-12 border-b backdrop-blur ${fondo}`}>
         <Link href="/admin/hoy" className="flex items-center gap-2 mr-2 shrink-0">
-          {marca.logoUrl ? (
-            <img src={marca.logoUrl} alt={marca.nombre} className="w-6 h-6 rounded-md object-cover" />
-          ) : (
-            <span className="w-6 h-6 rounded-md bg-indigo-600 text-white text-xs font-bold flex items-center justify-center" style={{ fontFamily: 'var(--font-display)' }}>
-              {(marca.nombre[0] || 'N').toUpperCase()}
-            </span>
-          )}
-          <span className="hidden lg:inline font-semibold text-sm" style={{ fontFamily: 'var(--font-display)' }}>{marca.nombre}</span>
+          <LogoNexo size={26} logoUrl={marca.logoUrl} nombre={marca.nombre} />
+          <span className="hidden lg:inline font-bold text-sm" style={{ fontFamily: 'var(--font-display)' }}>{marca.nombre}</span>
         </Link>
         <nav className="flex items-center gap-0.5 overflow-x-auto min-w-0">
           {ENLACES.map((e) => (

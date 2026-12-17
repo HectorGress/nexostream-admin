@@ -532,18 +532,27 @@ export default function AdminDashboard() {
         )
         if (cascada.error) {
           mostrarToast('error', `Cuenta madre guardada, pero falló la sincronización de clientes: ${cascada.error.message}`)
-        } else if (cascada.cambiosDetectados.length > 0 && cascada.actualizados.length > 0) {
+        } else if (cascada.huboCambioCredenciales && cascada.actualizados.length > 0) {
+          // SOLO abre el modal de aviso / Push si hubo cambio real en correo, contraseña o PIN
           await registrarBitacora(
             'editar',
             'cuenta_madre',
-            `Propagó (${cascada.cambiosDetectados.join(', ')}) a ${cascada.actualizados.length} perfil(es) de ${madreActualizada.correo}`
+            `Propagó credenciales (${cascada.cambiosCredenciales.join(', ')}) a ${cascada.actualizados.length} perfil(es) de ${madreActualizada.correo}`
           )
           setCambioMadreModal({
             madre: madreActualizada,
             clientes: cascada.actualizados,
-            cambios: cascada.cambiosDetectados,
+            cambios: cascada.cambiosCredenciales,
             pinGeneral: pinCascada || undefined,
           })
+        } else if (cascada.cambiosAdministrativos.length > 0) {
+          // Cambios administrativos (ej. fecha_vencimiento) se actualizan en silencio sin Push ni modal
+          await registrarBitacora(
+            'editar',
+            'cuenta_madre',
+            `Actualización silenciosa (${cascada.cambiosAdministrativos.join(', ')}) en ${madreActualizada.correo}`
+          )
+          mostrarToast('ok', 'Cuenta madre actualizada en silencio (sin avisos Push)')
         }
       }
     }

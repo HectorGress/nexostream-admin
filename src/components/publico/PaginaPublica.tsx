@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { ArrowRight, MessageCircle, ChevronDown, Loader2, Check, Flame, Sparkles } from 'lucide-react'
+import { motion } from 'framer-motion'
 import { createClient } from '@/lib/supabase'
 import { WHATSAPP_ADMIN } from '@/lib/config'
 import { SERVICIOS } from '@/lib/configExtra'
@@ -15,6 +16,8 @@ import {
 import ServicioPunto from '@/components/ServicioPunto'
 import ServicioBadge from '@/components/ServicioBadge'
 import EstadoServicios from '@/components/EstadoServicios'
+import LogoNexo from '@/components/LogoNexo'
+import AsistenteBot from '@/components/publico/AsistenteBot'
 
 type ServicioPublico = {
   id: number
@@ -48,6 +51,7 @@ export default function PaginaPublica() {
   const [nombre, setNombre] = useState('')
   const [telefono, setTelefono] = useState('')
   const [servicio, setServicio] = useState('')
+  const [aceptaPrivacidad, setAceptaPrivacidad] = useState(false)
   const [trampa, setTrampa] = useState('')
   const [enviando, setEnviando] = useState(false)
   const [listo, setListo] = useState(false)
@@ -110,6 +114,10 @@ export default function PaginaPublica() {
   const enviar = async (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
+    if (!aceptaPrivacidad) {
+      setError('Acepta la Política de Privacidad y los Términos para que podamos contactarte.')
+      return
+    }
     setEnviando(true)
     try {
       const r = await fetch('/api/publico/interesado', {
@@ -133,16 +141,9 @@ export default function PaginaPublica() {
       {/* Encabezado */}
       <header className="sticky top-0 z-30 backdrop-blur bg-slate-50/90 border-b border-slate-200">
         <div className="max-w-6xl mx-auto px-5 h-14 flex items-center justify-between">
-          <a href="#inicio" className="flex items-center gap-2">
-            {marca.logo ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={marca.logo} alt={marca.nombre} className="w-7 h-7 rounded-md object-cover" />
-            ) : (
-              <span className="w-7 h-7 rounded-md bg-indigo-600 text-white text-sm font-bold flex items-center justify-center" style={{ fontFamily: 'var(--font-display)' }}>
-                {(marca.nombre[0] || 'N').toUpperCase()}
-              </span>
-            )}
-            <span className="font-semibold" style={{ fontFamily: 'var(--font-display)' }}>{marca.nombre}</span>
+          <a href="#inicio" className="flex items-center gap-2.5">
+            <LogoNexo size={30} logoUrl={marca.logo} nombre={marca.nombre} />
+            <span className="font-bold" style={{ fontFamily: 'var(--font-display)' }}>{marca.nombre}</span>
           </a>
           <nav className="hidden md:flex items-center gap-6 text-sm text-slate-600">
             <a href="#combos" className="hover:text-slate-900 font-medium">Combos del Mes</a>
@@ -156,46 +157,66 @@ export default function PaginaPublica() {
 
       {/* Portada */}
       <section id="inicio" className="max-w-6xl mx-auto px-5 pt-14 pb-20 grid lg:grid-cols-2 gap-12 items-center">
-        <div>
-          <h1 className="text-5xl md:text-6xl leading-[1.02]">{PUBLICO.titular}</h1>
-          <p className="mt-5 text-lg text-slate-600 max-w-lg">{PUBLICO.subtitulo}</p>
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.35, ease: 'easeOut' }}
+        >
+          <h1 className="text-5xl md:text-6xl font-extrabold leading-[1.03]" style={{ fontFamily: 'var(--font-display)' }}>
+            {PUBLICO.titular}
+          </h1>
+          <p className="mt-5 text-lg text-[var(--text-secondary)] max-w-lg">{PUBLICO.subtitulo}</p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <a href="#precios" className={`${boton} bg-indigo-600 text-white hover:bg-indigo-700`}>Ver servicios y precios <ArrowRight size={16} /></a>
+            <a href="#precios" className={`${boton} bg-[var(--accent-primary)] text-white hover:opacity-90`}>
+              Ver servicios y precios <ArrowRight size={16} />
+            </a>
             {WHATSAPP_ADMIN ? (
-              <a href={wa('Hola, quiero información de sus servicios.')} target="_blank" rel="noopener noreferrer" className={`${boton} border border-slate-300 hover:bg-white`}>
+              <a href={wa('Hola, quiero información de sus servicios.')} target="_blank" rel="noopener noreferrer" className={`${boton} border border-[var(--border-subtle)] bg-[var(--bg-card)] hover:bg-[var(--bg-main)]`}>
                 <MessageCircle size={16} /> Escríbenos
               </a>
             ) : (
-              <a href="#contacto" className={`${boton} border border-slate-300 hover:bg-white`}>Que me contacten</a>
+              <a href="#contacto" className={`${boton} border border-[var(--border-subtle)] bg-[var(--bg-card)] hover:bg-[var(--bg-main)]`}>
+                Que me contacten
+              </a>
             )}
           </div>
-          <div className="mt-8 flex flex-wrap gap-x-5 gap-y-2 text-sm text-slate-600">
+          <motion.div
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.35, delay: 0.12 }}
+            className="mt-8 flex flex-wrap gap-x-5 gap-y-2 text-sm text-[var(--text-secondary)]"
+          >
             {SERVICIOS.slice(0, 6).map((s) => (
               <span key={s} className="inline-flex items-center gap-2"><ServicioPunto servicio={s} /> {s}</span>
             ))}
-          </div>
-        </div>
+          </motion.div>
+        </motion.div>
 
         {/* Así se ve el panel del cliente */}
-        <div className="relative max-w-sm mx-auto lg:ml-auto w-full">
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 rotate-[1.5deg] shadow-sm">
-            <p className="text-xs text-slate-500">Así se ve tu panel</p>
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4, delay: 0.08 }}
+          className="relative max-w-sm mx-auto lg:ml-auto w-full"
+        >
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 rotate-[1deg]">
+            <p className="text-xs text-[var(--text-secondary)]">Así se ve tu panel</p>
             <p className="mt-3 flex items-center gap-2 font-semibold"><ServicioPunto servicio="Netflix" /> Netflix</p>
             <div className="mt-3 flex items-end gap-2">
               <span className="text-6xl font-bold tabular-nums leading-none" style={{ fontFamily: 'var(--font-display)' }}>12</span>
-              <span className="text-sm text-slate-500 pb-1.5">días</span>
+              <span className="text-sm text-[var(--text-secondary)] pb-1.5">días</span>
             </div>
-            <div className="mt-3 h-2 rounded-full bg-slate-200 overflow-hidden"><div className="h-full w-2/5 rounded-full bg-emerald-600" /></div>
+            <div className="mt-3 h-2 rounded-full bg-[var(--border-subtle)] overflow-hidden"><div className="h-full w-2/5 rounded-full bg-[#21865B]" /></div>
             <div className="mt-5 grid grid-cols-2 gap-3 text-xs">
-              <div className="rounded-lg bg-slate-50 border border-slate-200 p-3"><p className="text-slate-500">Perfil</p><p className="font-mono font-semibold">P2</p></div>
-              <div className="rounded-lg bg-slate-50 border border-slate-200 p-3"><p className="text-slate-500">PIN</p><p className="font-mono font-semibold">••••</p></div>
+              <div className="rounded-lg bg-[var(--bg-main)] border border-[var(--border-subtle)] p-3"><p className="text-[var(--text-secondary)]">Perfil</p><p className="font-mono font-semibold">P2</p></div>
+              <div className="rounded-lg bg-[var(--bg-main)] border border-[var(--border-subtle)] p-3"><p className="text-[var(--text-secondary)]">PIN</p><p className="font-mono font-semibold">••••</p></div>
             </div>
-            <div className="mt-4 rounded-lg bg-indigo-600 text-white text-center text-sm font-semibold py-2.5">Renovar</div>
+            <div className="mt-4 rounded-lg bg-[var(--accent-primary)] text-white text-center text-sm font-semibold py-2.5">Renovar</div>
           </div>
-          <div className="absolute -bottom-5 -left-3 rounded-xl bg-slate-900 text-white px-4 py-3 text-sm shadow-lg -rotate-2 flex items-center gap-2">
-            <Check size={16} className="text-emerald-400" /> Renovación aprobada
+          <div className="absolute -bottom-5 -left-3 rounded-xl bg-[#202124] text-white px-4 py-3 text-sm -rotate-2 flex items-center gap-2 border border-white/10">
+            <Check size={16} className="text-[#21865B]" /> Renovación aprobada
           </div>
-        </div>
+        </motion.div>
       </section>
 
       {/* Combos del Mes destacados */}
@@ -216,10 +237,17 @@ export default function PaginaPublica() {
             </div>
 
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {combos.map((c) => {
+              {combos.map((c, idx) => {
                 const meta = parsearCombo(c.descripcion)
                 return (
-                  <div key={c.id || c.nombre} className="rounded-2xl border border-slate-200 bg-white p-5 flex flex-col shadow-xs hover:shadow-md transition">
+                  <motion.div
+                    key={c.id || c.nombre}
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.28, delay: Math.min(idx * 0.05, 0.25) }}
+                    whileHover={{ y: -2 }}
+                    className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-5 flex flex-col transition"
+                  >
                     <div className="flex items-start justify-between gap-2">
                       <h3 className="font-bold text-base leading-snug">{c.nombre}</h3>
                       {meta.ahorro && meta.ahorro > 0 && (
@@ -239,35 +267,36 @@ export default function PaginaPublica() {
                       c.descripcion && <p className="text-sm text-slate-600 mt-2">{c.descripcion}</p>
                     )}
 
-                    <div className="mt-auto pt-5 flex items-end justify-between gap-3">
-                      <div>
-                        {meta.antes && (
-                          <p className="text-xs text-slate-400 line-through">Individual: ${meta.antes} MXN</p>
+                      <div className="mt-auto pt-5 flex items-end justify-between gap-3">
+                        <div>
+                          {meta.antes && (
+                            <p className="text-xs text-[var(--text-secondary)] line-through">Individual: ${meta.antes} MXN</p>
+                          )}
+                          <p className="text-2xl font-bold text-[var(--accent-primary)]" style={{ fontFamily: 'var(--font-display)' }}>
+                            ${c.precio}<span className="text-sm font-normal text-[var(--text-secondary)]"> MXN / mes</span>
+                          </p>
+                          <p className="text-[11px] text-[var(--text-secondary)]">Precio total final</p>
+                        </div>
+                        {WHATSAPP_ADMIN ? (
+                          <a
+                            href={wa(`Hola, quiero el combo "${c.nombre}" ($${c.precio} MXN / mes).`)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-4 py-2 rounded-lg bg-[var(--accent-primary)] text-white text-sm font-semibold hover:opacity-90 transition shrink-0"
+                          >
+                            Pedir combo
+                          </a>
+                        ) : (
+                          <a
+                            href="#contacto"
+                            onClick={() => setServicio(c.nombre)}
+                            className="px-4 py-2 rounded-lg bg-[var(--accent-primary)] text-white text-sm font-semibold hover:opacity-90 transition shrink-0"
+                          >
+                            Pedir combo
+                          </a>
                         )}
-                        <p className="text-2xl font-bold text-indigo-700" style={{ fontFamily: 'var(--font-display)' }}>
-                          ${c.precio}<span className="text-sm font-normal text-slate-500"> MXN / mes</span>
-                        </p>
                       </div>
-                      {WHATSAPP_ADMIN ? (
-                        <a
-                          href={wa(`Hola, quiero el combo "${c.nombre}" ($${c.precio} MXN / mes).`)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 shrink-0"
-                        >
-                          Pedir combo
-                        </a>
-                      ) : (
-                        <a
-                          href="#contacto"
-                          onClick={() => setServicio(c.nombre)}
-                          className="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 shrink-0"
-                        >
-                          Pedir combo
-                        </a>
-                      )}
-                    </div>
-                  </div>
+                  </motion.div>
                 )
               })}
             </div>
@@ -466,8 +495,22 @@ export default function PaginaPublica() {
               </select>
               {/* Campo trampa para bots: las personas no lo ven */}
               <input value={trampa} onChange={(e) => setTrampa(e.target.value)} tabIndex={-1} autoComplete="off" aria-hidden="true" className="hidden" />
+              <label className="flex items-start gap-2.5 text-xs text-slate-300 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={aceptaPrivacidad}
+                  onChange={(e) => setAceptaPrivacidad(e.target.checked)}
+                  className="h-4 w-4 mt-0.5 rounded accent-[var(--accent-primary)] shrink-0"
+                />
+                <span>
+                  Acepto los{' '}
+                  <Link href="/terminos" className="underline text-white">Términos</Link>{' '}
+                  y la{' '}
+                  <Link href="/privacidad" className="underline text-white">Política de Privacidad</Link>.
+                </span>
+              </label>
               {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
-              <button type="submit" disabled={enviando} className={`${boton} w-full bg-indigo-600 text-white hover:bg-indigo-500 disabled:opacity-60`}>
+              <button type="submit" disabled={enviando} className={`${boton} w-full bg-[var(--accent-primary)] text-white hover:opacity-90 disabled:opacity-60`}>
                 {enviando && <Loader2 size={16} className="animate-spin" />} Quiero que me contacten
               </button>
             </form>
@@ -475,10 +518,16 @@ export default function PaginaPublica() {
         </div>
       </section>
 
-      <footer className="max-w-6xl mx-auto px-5 py-8 flex flex-wrap items-center justify-between gap-3 text-sm text-slate-500">
-        <p>© {new Date().getFullYear()} NexoStream</p>
-        <Link href="/login" className="hover:text-slate-900">Entrar a mi panel</Link>
+      <footer className="max-w-6xl mx-auto px-5 py-8 flex flex-wrap items-center justify-between gap-4 text-sm text-[var(--text-secondary)]">
+        <p>© {new Date().getFullYear()} {marca.nombre}</p>
+        <div className="flex flex-wrap items-center gap-5">
+          <Link href="/privacidad" className="hover:text-[var(--text-primary)]">Política de privacidad</Link>
+          <Link href="/terminos" className="hover:text-[var(--text-primary)]">Términos y condiciones</Link>
+          <Link href="/login" className="font-medium text-[var(--accent-primary)] hover:underline">Entrar a mi panel</Link>
+        </div>
       </footer>
+
+      <AsistenteBot />
     </div>
   )
 }

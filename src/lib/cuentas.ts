@@ -97,6 +97,9 @@ export const validarClienteId = (valor: string): boolean => /^[a-z0-9_]{4,20}$/.
 export type ResultadoCascadaMadre = {
   actualizados: any[]
   cambiosDetectados: string[]
+  cambiosCredenciales: string[]
+  cambiosAdministrativos: string[]
+  huboCambioCredenciales: boolean
   error: any
 }
 
@@ -108,33 +111,36 @@ export async function propagarCambiosCuentaMadre(
   opciones?: { pinGeneral?: string }
 ): Promise<ResultadoCascadaMadre> {
   const patch: Record<string, any> = {}
-  const cambiosDetectados: string[] = []
+  const cambiosCredenciales: string[] = []
+  const cambiosAdministrativos: string[] = []
 
   const norm = (v: any) => String(v ?? '').trim()
 
+  // Cambios de CREDENCIALES (los únicos que disparan avisos/Push al cliente)
   if (norm(nuevo.correo) !== norm(anterior.correo)) {
     patch.correo_cuenta = norm(nuevo.correo)
-    cambiosDetectados.push('Correo')
+    cambiosCredenciales.push('Correo')
   }
   if (norm(nuevo.contrasena) !== norm(anterior.contrasena)) {
     patch.contrasena_cuenta = norm(nuevo.contrasena)
-    cambiosDetectados.push('Contraseña')
-  }
-  if (norm(nuevo.servicio) !== norm(anterior.servicio)) {
-    patch.servicio = norm(nuevo.servicio)
-    cambiosDetectados.push('Servicio')
-  }
-  if (norm(nuevo.fecha_vencimiento) !== norm(anterior.fecha_vencimiento)) {
-    patch.fecha_vencimiento = nuevo.fecha_vencimiento
-    cambiosDetectados.push('Vencimiento')
+    cambiosCredenciales.push('Contraseña')
   }
 
   const pinGeneral = norm(opciones?.pinGeneral)
   if (pinGeneral) {
     patch.pin_perfil = pinGeneral
-    cambiosDetectados.push('PIN')
+    cambiosCredenciales.push('PIN')
   }
 
+  // Cambios ADMINISTRATIVOS (se actualizan en silencio, sin Push)
+  if (norm(nuevo.servicio) !== norm(anterior.servicio)) {
+    patch.servicio = norm(nuevo.servicio)
+    cambiosAdministrativos.push('Servicio')
+  }
+  if (norm(nuevo.fecha_vencimiento) !== norm(anterior.fecha_vencimiento)) {
+    patch.fecha_vencimiento = nuevo.fecha_vencimiento
+    cambiosAdministrativos.push('Vencimiento')
+  }
   if (
     norm(nuevo.panel_url) !== norm(anterior.panel_url) ||
     norm(nuevo.panel_usuario) !== norm(anterior.panel_usuario) ||
@@ -143,16 +149,24 @@ export async function propagarCambiosCuentaMadre(
     patch.panel_url = nuevo.panel_url || null
     patch.panel_usuario = nuevo.panel_usuario || null
     patch.panel_id = nuevo.panel_id || null
-    cambiosDetectados.push('Panel de códigos')
+    cambiosAdministrativos.push('Panel de códigos')
   }
-
   if ('estado' in anterior && nuevo.estado !== undefined && norm(nuevo.estado) !== norm(anterior.estado)) {
     patch.estado = nuevo.estado
-    cambiosDetectados.push('Estado')
+    cambiosAdministrativos.push('Estado')
   }
 
+  const cambiosDetectados = [...cambiosCredenciales, ...cambiosAdministrativos]
+
   if (Object.keys(patch).length === 0) {
-    return { actualizados: [], cambiosDetectados: [], error: null }
+    return {
+      actualizados: [],
+      cambiosDetectados: [],
+      cambiosCredenciales: [],
+      cambiosAdministrativos: [],
+      huboCambioCredenciales: false,
+      error: null,
+    }
   }
 
   const { data, error } = await supabase
@@ -164,6 +178,9 @@ export async function propagarCambiosCuentaMadre(
   return {
     actualizados: data || [],
     cambiosDetectados,
+    cambiosCredenciales,
+    cambiosAdministrativos,
+    huboCambioCredenciales: cambiosCredenciales.length > 0,
     error,
   }
 }

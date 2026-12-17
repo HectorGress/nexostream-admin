@@ -12,7 +12,7 @@ import type { Tone } from '@/lib/cuentas'
 import {
   Sun, Moon, LogOut, Copy, Check, Landmark, Sparkles, UserRound, Crown, LifeBuoy,
   Send, Search, Inbox, SearchX, Lightbulb, Loader2, Home, Tv, Eye, EyeOff,
-  ExternalLink, KeyRound, X, AtSign, AlertCircle, Receipt
+  ExternalLink, KeyRound, X, AtSign, AlertCircle, Receipt, Trash2
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import PushActivar from '@/components/PushActivar'
@@ -20,7 +20,6 @@ import AvisosBanner from '@/components/AvisosBanner'
 import RenovarCliente from '@/components/RenovarCliente'
 import MisPagos from '@/components/MisPagos'
 import ArmaTuCombo from '@/components/ArmaTuCombo'
-import ReferidosCard from '@/components/ReferidosCard'
 import GuiaSoporte from '@/components/GuiaSoporte'
 import BarraDias from '@/components/BarraDias'
 import ChatReporte, { CalificarReporte } from '@/components/ChatReporte'
@@ -32,7 +31,10 @@ import EstadoServicios from '@/components/EstadoServicios'
 import PedirServicio from '@/components/PedirServicio'
 import ServicioPunto from '@/components/ServicioPunto'
 import ServicioBadge from '@/components/ServicioBadge'
+import LogoNexo from '@/components/LogoNexo'
+import AsistenteBot from '@/components/publico/AsistenteBot'
 import { useTema } from '@/lib/useTema'
+import { makeUi } from '@/lib/ui'
 import {
   CONFIG_NEGOCIO_DEFECTO,
   obtenerConfigNegocioLocal,
@@ -151,6 +153,8 @@ export default function ClienteDashboard() {
   const [perfilId, setPerfilId] = useState('')
   const [perfilError, setPerfilError] = useState('')
   const [guardandoPerfil, setGuardandoPerfil] = useState(false)
+  const [confirmarBaja1, setConfirmarBaja1] = useState(false)
+  const [enviandoBaja, setEnviandoBaja] = useState(false)
 
   // Cuentas adquiridas
   const [misCuentas, setMisCuentas] = useState<any[]>([])
@@ -312,7 +316,35 @@ export default function ClienteDashboard() {
     setPerfilNombre(perfil?.nombre || '')
     setPerfilId(perfil?.cliente_id || '')
     setPerfilError('')
+    setConfirmarBaja1(false)
     setModalPerfil(true)
+  }
+
+  const solicitarEliminacionCuenta = async () => {
+    if (!user?.uid) return
+    setEnviandoBaja(true)
+    const { error } = await supabase.from('reportes').insert([
+      {
+        usuario_id: user.uid,
+        nombre_cliente: perfil?.nombre || user.email || 'Cliente',
+        correo_cuenta: user.email || 'sin-correo',
+        descripcion_problema:
+          `SOLICITUD DE ELIMINACIÓN DE CUENTA\n` +
+          `El cliente ${perfil?.nombre || ''} (@${perfil?.cliente_id || 'sin-id'}, ${user.email || ''}) solicitó eliminar su cuenta y datos asociados.`,
+        estatus: 'Pendiente',
+        estado: 'pendiente',
+        atendido: false,
+      },
+    ])
+    setEnviandoBaja(false)
+    if (error) {
+      toast.error(`No se pudo enviar la solicitud: ${error.message}`)
+      return
+    }
+    notificarAdmins('reporte', `Solicitud de eliminación de cuenta: ${perfil?.nombre || user.email}`)
+    toast.success('Solicitud de eliminación enviada. Procesaremos tu baja a la brevedad.')
+    setConfirmarBaja1(false)
+    setModalPerfil(false)
   }
 
   const handleGuardarPerfil = async (e: React.FormEvent) => {
@@ -402,9 +434,29 @@ export default function ClienteDashboard() {
       payloadReporte.usuario_id = user.uid
     }
 
-    const { error } = await supabase.from('reportes').insert([payloadReporte])
+    const { data: reporteCreado, error } = await supabase
+      .from('reportes')
+      .insert([payloadReporte])
+      .select('id')
+      .single()
 
     if (!error) {
+      if (reporteCreado?.id) {
+        const contextoInicial =
+          `📌 Contexto automático del ticket:\n` +
+          `• Motivo: ${titulo}\n` +
+          `• Correo afectado: ${correoCuenta}\n` +
+          (perfilReporte ? `• Perfil: ${perfilReporte}\n` : '') +
+          `\n${descripcion}`
+        await supabase.from('reportes_mensajes').insert([
+          {
+            reporte_id: reporteCreado.id,
+            autor_rol: 'cliente',
+            autor_nombre: nombreCliente || perfil?.nombre || 'Cliente',
+            texto: contextoInicial,
+          },
+        ])
+      }
       notificarAdmins('reporte', `${nombreCliente || perfil?.nombre || 'Cliente'}: ${titulo}`)
       setMsg('✅ Reporte enviado con éxito. Puedes consultar su avance abajo.')
       setNombreCliente('')
@@ -441,47 +493,79 @@ export default function ClienteDashboard() {
   // Siempre apunta a la versión más reciente de la función (la usan los listeners en vivo)
   consultarRef.current = handleConsultarEstatus
 
-  // Desde "Mis cuentas": abre soporte con los datos de esa cuenta ya escritos
-  const reportarProblema = (c: any, motivo: 'general' | 'caida' | 'codigo' = 'general') => {
-    setCorreoCuenta(c.correo_cuenta || '')
+  // Desde "Mis cuentas": si es caída o código/PIN, crea el ticket y envía automáticamente el 1er mensaje con plataforma + correo afectado
+  const reportarProblema = async (c: any, motivo: 'general' | 'caida' | 'codigo' = 'general') => {
+    const plataforma = c.servicio || 'Servicio'
+    const correoAfectado = c.correo_cuenta || ''
+    const perfilAsig = c.perfil_asignado || 'Mi perfil'
+
+    if (motivo === 'caida' || motivo === 'codigo') {
+      const tituloAuto =
+        motivo === 'caida'
+          ? `Cuenta caída · ${plataforma}`
+          : `Solicitar código / PIN · ${plataforma}`
+      const detalleAuto =
+        motivo === 'caida'
+          ? `Reporto caída o error de acceso en ${plataforma} (correo: ${correoAfectado || 'N/A'}, perfil: ${perfilAsig}).`
+          : `Solicito código de verificación / PIN para ${plataforma} (correo: ${correoAfectado || 'N/A'}, perfil: ${perfilAsig}).`
+
+      setEnviando(true)
+      const { data: nuevoRep, error } = await supabase
+        .from('reportes')
+        .insert([
+          {
+            usuario_id: user?.uid || null,
+            nombre_cliente: perfil?.nombre || user?.email?.split('@')[0] || 'Cliente',
+            correo_cuenta: correoAfectado || 'sin-correo',
+            contrasena_cuenta: c.contrasena_cuenta || null,
+            perfil: c.perfil_asignado || null,
+            pin: c.pin_perfil || null,
+            descripcion_problema: `${tituloAuto}\n${detalleAuto}`,
+            estatus: 'Pendiente',
+            estado: 'pendiente',
+          },
+        ])
+        .select('id')
+        .single()
+
+      if (!error && nuevoRep?.id) {
+        const primerMsg =
+          `📺 Plataforma: ${plataforma}\n` +
+          `📧 Correo afectado: ${correoAfectado || 'N/A'}\n` +
+          `👤 Perfil: ${perfilAsig}\n\n` +
+          detalleAuto
+        await supabase.from('reportes_mensajes').insert([
+          {
+            reporte_id: nuevoRep.id,
+            autor_rol: 'cliente',
+            autor_nombre: perfil?.nombre || 'Cliente',
+            texto: primerMsg,
+          },
+        ])
+        notificarAdmins('reporte', `${perfil?.nombre || 'Cliente'}: ${tituloAuto}`)
+        toast.success('Ticket creado con plataforma y correo afectado')
+        setTab('soporte')
+        await handleConsultarEstatus(correoAfectado || user?.email || ' ')
+        setEnviando(false)
+        if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' })
+        return
+      }
+      setEnviando(false)
+    }
+
+    setCorreoCuenta(correoAfectado)
     setContrasenaCuenta(c.contrasena_cuenta || '')
     setPerfilReporte(c.perfil_asignado || '')
     setPin(c.pin_perfil || '')
-    if (motivo === 'caida') {
-      setTitulo(`Cuenta caída · ${c.servicio || 'mi cuenta'}`)
-      setDescripcion(`Mi cuenta de ${c.servicio || 'streaming'} (${c.perfil_asignado || 'mi perfil'}) dejó de funcionar o marca error de acceso.`)
-      toast.info('Formulario prellenado para reportar caída')
-    } else if (motivo === 'codigo') {
-      setTitulo(`Solicitar código / PIN · ${c.servicio || 'mi cuenta'}`)
-      setDescripcion(`Solicito código de verificación / PIN para iniciar sesión en ${c.servicio || 'mi cuenta'} (${c.perfil_asignado || 'mi perfil'}).`)
-      toast.info('Formulario prellenado para solicitar código o PIN')
-    } else {
-      setTitulo(`Problema con ${c.servicio || 'mi cuenta'}`)
-      setDescripcion('')
-    }
+    setTitulo(`Problema con ${plataforma}`)
+    setDescripcion('')
     setMsg('')
     setTab('soporte')
     if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   /* ───────── Tokens visuales ───────── */
-  const ui = {
-    page: darkMode ? 'bg-slate-900 text-slate-100' : 'bg-slate-50 text-slate-900',
-    card: darkMode ? 'bg-slate-800/70 border-slate-700' : 'bg-white border-slate-200 shadow-sm',
-    cardInner: darkMode ? 'bg-slate-900/60 border-slate-700' : 'bg-slate-50 border-slate-200',
-    modal: darkMode ? 'bg-slate-800 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800',
-    muted: darkMode ? 'text-slate-400' : 'text-slate-500',
-    border: darkMode ? 'border-slate-700' : 'border-slate-200',
-    divide: darkMode ? 'divide-slate-700/60' : 'divide-slate-100',
-    input: `w-full px-3.5 py-2.5 rounded-xl text-sm border outline-none transition focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 ${
-      darkMode ? 'bg-slate-900 border-slate-700 text-slate-100 placeholder-slate-500' : 'bg-white border-slate-300 text-slate-900 placeholder-slate-400'
-    }`,
-    btnPrimary: 'inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 shadow-sm transition active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed',
-    btnGhost: `inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl text-sm font-medium border transition ${
-      darkMode ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50 shadow-sm'
-    }`,
-    iconBtn: `p-1.5 rounded-lg transition ${darkMode ? 'text-slate-300 hover:bg-slate-700' : 'text-slate-500 hover:bg-slate-100'}`,
-  }
+  const ui = makeUi(darkMode)
 
   /* ───────── Datos derivados ───────── */
   const combos = catalogo.filter((c) => esCombo(c))
@@ -539,23 +623,26 @@ export default function ClienteDashboard() {
 
         {/* Header Cliente + Switcher Tema */}
         <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight">
-              {perfil?.nombre ? `Hola, ${perfil.nombre}` : 'Panel de cliente'}
-            </h1>
-            <div className={`text-sm mt-0.5 flex items-center gap-2 flex-wrap ${ui.muted}`}>
-              <span>{user?.email}</span>
-              {perfil?.cliente_id && (
-                <button
-                  type="button"
-                  onClick={() => copiar(perfil.cliente_id, 'mi-id')}
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-xs font-semibold transition ${toneClasses(darkMode, 'info')}`}
-                  title="Copiar mi ID"
-                >
-                  <AtSign size={12} /> {perfil.cliente_id}
-                  {copiedField === 'mi-id' ? <Check size={12} /> : <Copy size={12} />}
-                </button>
-              )}
+          <div className="flex items-center gap-3">
+            <LogoNexo size={38} logoUrl={cfgNegocio.logo_url} nombre={cfgNegocio.nombre_plataforma} />
+            <div>
+              <h1 className="text-2xl font-bold tracking-tight">
+                {perfil?.nombre ? `Hola, ${perfil.nombre}` : 'Panel de cliente'}
+              </h1>
+              <div className={`text-sm mt-0.5 flex items-center gap-2 flex-wrap ${ui.muted}`}>
+                <span>{user?.email}</span>
+                {perfil?.cliente_id && (
+                  <button
+                    type="button"
+                    onClick={() => copiar(perfil.cliente_id, 'mi-id', 'Tu ID')}
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-xs font-semibold transition ${toneClasses(darkMode, 'info')}`}
+                    title="Copiar mi ID"
+                  >
+                    <AtSign size={12} /> {perfil.cliente_id}
+                    {copiedField === 'mi-id' ? <Check size={12} /> : <Copy size={12} />}
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 
@@ -713,9 +800,8 @@ export default function ClienteDashboard() {
               />
             </section>
 
-            {user?.uid && <NivelCliente uid={user.uid} dark={darkMode} />}
+            {user?.uid && <NivelCliente uid={user.uid} perfil={perfil} cuentas={misCuentas} dark={darkMode} />}
             <ArmaTuCombo catalogo={catalogo} perfil={perfil} dark={darkMode} />
-            {user?.uid && <ReferidosCard uid={user.uid} perfil={perfil} dark={darkMode} />}
 
             {/* Combos del mes ("Precios de muerte - Packs de Streaming Exclusivos") */}
             <section className="space-y-3">
@@ -1297,9 +1383,46 @@ export default function ClienteDashboard() {
                 </button>
               </div>
             </form>
+
+            {/* Zona de privacidad: Solicitar eliminación de cuenta */}
+            <div className={`pt-4 border-t ${ui.border} space-y-2`}>
+              {!confirmarBaja1 ? (
+                <button
+                  type="button"
+                  onClick={() => setConfirmarBaja1(true)}
+                  className="text-xs font-medium text-rose-600 dark:text-rose-400 hover:underline inline-flex items-center gap-1.5"
+                >
+                  <Trash2 size={13} /> Solicitar eliminación de mi cuenta
+                </button>
+              ) : (
+                <div className={`p-3 rounded-xl border space-y-2 ${toneClasses(darkMode, 'danger')}`}>
+                  <p className="text-xs font-semibold">¿Seguro que deseas solicitar la eliminación permanente de tu cuenta y datos?</p>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={enviandoBaja}
+                      onClick={solicitarEliminacionCuenta}
+                      className="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-semibold inline-flex items-center gap-1"
+                    >
+                      {enviandoBaja && <Loader2 size={12} className="animate-spin" />}
+                      Confirmar eliminación
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmarBaja1(false)}
+                      className="px-3 py-1.5 rounded-lg border border-current text-xs font-medium"
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}
+
+      <AsistenteBot onIrASoporte={() => setTab('soporte')} />
     </div>
   )
 }

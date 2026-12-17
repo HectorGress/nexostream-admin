@@ -1,12 +1,10 @@
-/* NEXO TEMA CÁLIDO: papel, tinta y terracota */
-@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Instrument+Sans:wght@400..700&display=swap');
+/* NEXO IDENTIDAD OFICIAL: Warm Off-White, Deep Charcoal y Nexo Crimson */
 @import "tailwindcss";
 
 @theme {
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
-  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", 'Bricolage Grotesque', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: var(--font-manrope), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
 
-  /* Controles y tarjetas estilo iOS: esquinas suaves y proporciones equilibradas */
   --radius-sm: 0.5rem;
   --radius-md: 0.75rem;
   --radius-lg: 1rem;
@@ -14,170 +12,155 @@
   --radius-2xl: 1.5rem;
   --radius-full: 9999px;
 
-  /* Elevaciones iOS sutiles */
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04);
-  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.05), 0 1px 2px rgba(0, 0, 0, 0.03);
-  --shadow-lg: 0 10px 25px -3px rgba(0, 0, 0, 0.06), 0 4px 6px -2px rgba(0, 0, 0, 0.03);
-  --shadow-xl: 0 20px 30px -4px rgba(0, 0, 0, 0.08), 0 8px 10px -4px rgba(0, 0, 0, 0.03);
+  --shadow-sm: 0 1px 2px rgba(32, 33, 36, 0.04);
+  --shadow-md: 0 4px 12px rgba(32, 33, 36, 0.05);
+  --shadow-lg: 0 10px 24px -4px rgba(32, 33, 36, 0.07);
+  --shadow-xl: 0 18px 32px -6px rgba(32, 33, 36, 0.09);
 
-  --color-white: #fffdf9;
+  --color-white: #ffffff;
 
-  /* Neutros cálidos: papel (claros) y tinta (oscuros) */
-  --color-slate-50: #faf6ef;
-  --color-slate-100: #f3ede3;
-  --color-slate-200: #e7dfd1;
-  --color-slate-300: #d3c8b6;
-  --color-slate-400: #a89b88;
-  --color-slate-500: #7d7163;
-  --color-slate-600: #5e5448;
-  --color-slate-700: #463e35;
-  --color-slate-800: #2e2822;
-  --color-slate-900: #1f1a16;
-  --color-slate-950: #14110e;
+  /* Neutros limpios */
+  --color-slate-50: #F8F7F5;
+  --color-slate-100: #F1EFEC;
+  --color-slate-200: #E9E7E5;
+  --color-slate-300: #D8D5D1;
+  --color-slate-400: #9E9D9B;
+  --color-slate-500: #686868;
+  --color-slate-600: #4F5053;
+  --color-slate-700: #39393C;
+  --color-slate-800: #242426;
+  --color-slate-900: #202124;
+  --color-slate-950: #171719;
 
-  /* Acento: terracota (reemplaza el índigo y el azul) */
-  --color-indigo-50: #fdf1ec;
-  --color-indigo-100: #fbdfd3;
-  --color-indigo-200: #f6bfa8;
-  --color-indigo-300: #ee9873;
-  --color-indigo-400: #e47245;
-  --color-indigo-500: #d4552a;
-  --color-indigo-600: #b9441d;
-  --color-indigo-700: #983717;
-  --color-indigo-800: #7c2f17;
-  --color-indigo-900: #662a16;
-  --color-indigo-950: #38130a;
-  --color-blue-50: #fdf1ec;
-  --color-blue-100: #fbdfd3;
-  --color-blue-200: #f6bfa8;
-  --color-blue-300: #ee9873;
-  --color-blue-400: #e47245;
-  --color-blue-500: #d4552a;
-  --color-blue-600: #b9441d;
-  --color-blue-700: #983717;
-  --color-blue-800: #7c2f17;
-  --color-blue-900: #662a16;
-  --color-blue-950: #38130a;
+  /* Acento oficial: Nexo Crimson (#C4123D) */
+  --color-indigo-50: #FBF1F3;
+  --color-indigo-100: #F4E6EA;
+  --color-indigo-200: #E9C3CC;
+  --color-indigo-300: #DE95A7;
+  --color-indigo-400: #D15472;
+  --color-indigo-500: #C4123D;
+  --color-indigo-600: #C4123D;
+  --color-indigo-700: #9E0E31;
+  --color-indigo-800: #7D0B27;
+  --color-indigo-900: #61081E;
+  --color-indigo-950: #3B0411;
 
-  /* Verde musgo (todo bien) */
-  --color-emerald-50: #eef5e8;
-  --color-emerald-100: #dbe9cf;
-  --color-emerald-200: #bcd6a8;
-  --color-emerald-300: #97bd7d;
-  --color-emerald-400: #72a254;
-  --color-emerald-500: #58893c;
-  --color-emerald-600: #46702f;
-  --color-emerald-700: #385b27;
-  --color-emerald-800: #2d4a21;
-  --color-emerald-900: #243b1b;
-  --color-emerald-950: #12200d;
+  --color-blue-50: #FBF1F3;
+  --color-blue-100: #F4E6EA;
+  --color-blue-200: #E9C3CC;
+  --color-blue-300: #DE95A7;
+  --color-blue-400: #D15472;
+  --color-blue-500: #C4123D;
+  --color-blue-600: #C4123D;
+  --color-blue-700: #9E0E31;
+  --color-blue-800: #7D0B27;
+  --color-blue-900: #61081E;
+  --color-blue-950: #3B0411;
 
-  /* Mostaza (aviso) */
-  --color-amber-50: #fcf5e0;
-  --color-amber-100: #f8e9b8;
-  --color-amber-200: #f1d57c;
-  --color-amber-300: #e7ba3d;
-  --color-amber-400: #d79e18;
-  --color-amber-500: #b9820f;
-  --color-amber-600: #976510;
-  --color-amber-700: #794f11;
-  --color-amber-800: #5f3f12;
-  --color-amber-900: #4b3312;
-  --color-amber-950: #271a07;
+  /* Verde éxito (#21865B) */
+  --color-emerald-50: #ECF7F2;
+  --color-emerald-100: #D3EFE2;
+  --color-emerald-200: #A8DFC6;
+  --color-emerald-300: #72C8A2;
+  --color-emerald-400: #3EA87A;
+  --color-emerald-500: #21865B;
+  --color-emerald-600: #21865B;
+  --color-emerald-700: #1A6B49;
+  --color-emerald-800: #145439;
+  --color-emerald-900: #0F402C;
+  --color-emerald-950: #072317;
 }
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --bg-main: #F8F7F5;
+  --bg-card: #FFFFFF;
+  --text-primary: #202124;
+  --text-secondary: #686868;
+  --accent-primary: #C4123D;
+  --border-subtle: #E9E7E5;
+  --accent-soft: #F4E6EA;
+  --status-success: #21865B;
+  --accent-gold: #C5A66A;
+
+  --background: var(--bg-main);
+  --foreground: var(--text-primary);
+  --brand-primary: var(--accent-primary);
+  --brand-primary-hover: #9E0E31;
+  --brand-primary-soft: var(--accent-soft);
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+[data-theme="dark"],
+.dark {
+  --bg-main: #171719;
+  --bg-card: #242426;
+  --text-primary: #F8F7F5;
+  --text-secondary: #B7B7B7;
+  --accent-primary: #C4123D;
+  --border-subtle: #39393C;
+  --accent-soft: rgba(196, 18, 61, 0.16);
+  --status-success: #21865B;
+  --accent-gold: #C5A66A;
+
+  --background: var(--bg-main);
+  --foreground: var(--text-primary);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  scroll-behavior: smooth;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
-}
-
-/* NEXO TEMA CÁLIDO: reglas finales */
-:root {
-  --background: #faf6ef;
-  --foreground: #1f1a16;
-  --brand-primary: #b9441d;
-  --brand-primary-hover: #983717;
-  --brand-primary-soft: #fdf1ec;
-}
-html[data-fondo="oscuro"] body {
-  background: var(--background);
-  color: var(--foreground);
-}
-html[data-fondo="oscuro"] .text-slate-900,
-html[data-fondo="oscuro"] .text-slate-800 {
-  color: #f5f0e8;
-}
-html[data-fondo="oscuro"] .text-slate-700,
-html[data-fondo="oscuro"] .text-slate-600 {
-  color: #d6cdc0;
-}
-html { scroll-behavior: smooth; }
-body {
-  background: var(--background);
-  color: var(--foreground);
+  background: var(--bg-main);
+  color: var(--text-primary);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
 }
-h1, h2 { font-family: var(--font-display); letter-spacing: -0.02em; font-weight: 700; }
-.text-2xl.font-bold, .text-3xl.font-bold { font-family: var(--font-display); letter-spacing: -0.02em; }
-::selection { background: #f6bfa8; color: #38130a; }
 
-/* Animaciones y micro-interacciones estilo iOS */
-@keyframes nexo-subir {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
 }
 
-.min-h-screen > .mx-auto > * { 
-  animation: nexo-subir 0.35s cubic-bezier(0.25, 1, 0.5, 1) both; 
-}
-.min-h-screen > .mx-auto > *:nth-child(2) { animation-delay: 0.03s; }
-.min-h-screen > .mx-auto > *:nth-child(3) { animation-delay: 0.06s; }
-.min-h-screen > .mx-auto > *:nth-child(4) { animation-delay: 0.09s; }
-.min-h-screen > .mx-auto > *:nth-child(5) { animation-delay: 0.12s; }
-.min-h-screen > .mx-auto > *:nth-child(6) { animation-delay: 0.15s; }
-
-/* Efecto Glassmorphism iOS nativo */
-.ios-glass {
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
+h1,
+h2 {
+  font-weight: 800;
 }
 
-.ios-card {
-  border-radius: 1.25rem;
-  transition: transform 0.2s cubic-bezier(0.25, 1, 0.5, 1), box-shadow 0.2s cubic-bezier(0.25, 1, 0.5, 1);
+.text-2xl.font-bold,
+.text-3xl.font-bold {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
 }
 
-/* Toque háptico / feedback en botones estilo iOS */
-.ios-btn-tap {
-  transition: transform 0.15s cubic-bezier(0.25, 1, 0.5, 1), opacity 0.15s ease;
+::selection {
+  background: #F4E6EA;
+  color: #C4123D;
 }
-.ios-btn-tap:active {
-  transform: scale(0.97);
-  opacity: 0.9;
+
+html[data-fondo="oscuro"] body,
+html[data-theme="dark"] body {
+  background: var(--bg-main);
+  color: var(--text-primary);
+}
+
+html[data-fondo="oscuro"] .text-slate-900,
+html[data-fondo="oscuro"] .text-slate-800,
+html[data-theme="dark"] .text-slate-900,
+html[data-theme="dark"] .text-slate-800 {
+  color: var(--text-primary);
+}
+
+html[data-fondo="oscuro"] .text-slate-700,
+html[data-fondo="oscuro"] .text-slate-600,
+html[data-theme="dark"] .text-slate-700,
+html[data-theme="dark"] .text-slate-600 {
+  color: var(--text-secondary);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .min-h-screen > .mx-auto > * { animation: none; }
-  .ios-btn-tap:active { transform: none; }
+  * {
+    scroll-behavior: auto;
+  }
 }

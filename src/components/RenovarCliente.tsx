@@ -13,6 +13,7 @@ import { nivelPorMeses, mesesDesde } from '@/lib/configExtra'
 import {
   CONFIG_NEGOCIO_DEFECTO,
   obtenerConfigNegocioLocal,
+  descuentoPorCantidadPlataformas,
   formatearTarjeta,
   type ConfigNegocio,
 } from '@/lib/configNegocio'
@@ -36,6 +37,7 @@ export default function RenovarCliente({ cuenta, uid, perfil, dark, onClose, onD
 
   const [meses, setMeses] = useState(1)
   const [extra, setExtra] = useState(0)
+  const [activasCliente, setActivasCliente] = useState(1)
   const [nombreNivel, setNombreNivel] = useState('')
   const [monto, setMonto] = useState<number | string>(redondear(unitario * (1 - (DESCUENTO_MESES[1] || 0))))
   const [nota, setNota] = useState('')
@@ -65,21 +67,27 @@ export default function RenovarCliente({ cuenta, uid, perfil, dark, onClose, onD
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cuenta.id])
 
-  // Descuento por plan + descuento extra por antigüedad
-  const descuento = (m: number) => (DESCUENTO_MESES[m] || 0) + extra
+  // Descuento por plan + descuento por cantidad de plataformas + descuento extra por antigüedad
+  const pctPlataformas = descuentoPorCantidadPlataformas(activasCliente, cfgBanco.descuentos_plataformas)
+  const descuento = (m: number) => Math.min(0.85, (DESCUENTO_MESES[m] || 0) + pctPlataformas + extra)
 
   useEffect(() => {
+    const cfgActual = obtenerConfigNegocioLocal()
+    const pctPlat = descuentoPorCantidadPlataformas(activasCliente, cfgActual.descuentos_plataformas)
     supabase
       .from('cuentas_clientes')
       .select('fecha_adquisicion')
       .eq('usuario_id', uid)
       .order('fecha_adquisicion', { ascending: true })
-      .limit(1)
       .then(({ data }: any) => {
+        const totalCtas = Math.max(1, (data || []).length)
+        setActivasCliente(totalCtas)
         const nivel = nivelPorMeses(data?.[0]?.fecha_adquisicion ? mesesDesde(data[0].fecha_adquisicion) : 0).actual
         setExtra(nivel.extra)
         setNombreNivel(nivel.nombre)
-        setMonto(redondear(unitario * (1 - ((DESCUENTO_MESES[1] || 0) + nivel.extra))))
+        const pctPlatReal = descuentoPorCantidadPlataformas(totalCtas, cfgActual.descuentos_plataformas)
+        const descTotal = Math.min(0.85, (DESCUENTO_MESES[1] || 0) + pctPlatReal + nivel.extra)
+        setMonto(redondear(unitario * (1 - descTotal)))
       })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uid])
@@ -175,9 +183,8 @@ export default function RenovarCliente({ cuenta, uid, perfil, dark, onClose, onD
                   key={m}
                   type="button"
                   onClick={() => elegirMeses(m)}
-                  className={`p-2.5 rounded-xl border text-sm font-semibold transition ${
-                    activo ? 'bg-indigo-600 border-indigo-600 text-white' : (dark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700')
-                  }`}
+                  className={`p-2.5 rounded-xl border text-sm font-semibold transition ${activo ? 'bg-indigo-600 border-indigo-600 text-white' : (dark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700')
+                    }`}
                 >
                   {m} {m === 1 ? 'mes' : 'meses'}
                   {desc > 0 && <span className={`block text-[11px] font-medium ${activo ? 'text-indigo-100' : 'text-emerald-600'}`}>-{Math.round(desc * 100)}%</span>}
@@ -234,9 +241,22 @@ export default function RenovarCliente({ cuenta, uid, perfil, dark, onClose, onD
             )}
           </div>
           <label className="block space-y-1">
-            <span className={`text-xs font-medium ${dark ? 'text-slate-300' : 'text-slate-600'}`}>Monto que pagaste (MXN)</span>
+            <span className={`text-xs font-medium ${dark ? 'text-slate-300' : 'text-slate-600'}`}>Monto final a pagar (MXN)</span>
             <input type="number" min="0" step="0.01" value={monto} onChange={(e) => setMonto(e.target.value)} className={ui.input} />
-            {unitario > 0 && <span className={`text-[11px] ${ui.muted}`}>Total sugerido: {dinero(redondear(unitario * meses * (1 - descuento(meses))))}</span>}
+            {unitario > 0 && (
+              <div className={`text-[11px] space-y-0.5 pt-0.5 ${ui.muted}`}>
+                <p>Subtotal ({meses} mes{meses === 1 ? '' : 'es'}): {dinero(unitario * meses)} MXN</p>
+                {descuento(meses) > 0 && (
+                  <p className="text-[#21865B] font-medium">
+                    Descuento total aplicado: -{Math.round(descuento(meses) * 100)}%
+                    {pctPlataformas > 0 ? ` (incluye ${Math.round(pctPlataformas * 100)}% por ${activasCliente} plataforma${activasCliente === 1 ? '' : 's'})` : ''}
+                  </p>
+                )}
+                <p className="font-semibold text-[var(--text-primary)]">
+                  Total sugerido: {dinero(redondear(unitario * meses * (1 - descuento(meses))))} MXN
+                </p>
+              </div>
+            )}
           </label>
         </div>
 
