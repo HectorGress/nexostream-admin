@@ -47,3 +47,32 @@ create policy "recargas_saldo_update_admin"
       where p.id = auth.uid()::text and p.rol = 'admin'
     )
   );
+
+-- Asegura que Realtime publique cambios de saldo en public.profiles
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'profiles'
+  ) then
+    alter publication supabase_realtime add table public.profiles;
+  end if;
+exception when others then
+  null;
+end $$;
+
+-- Si public.profiles tiene RLS activado, asegura lectura de saldo
+do $$
+begin
+  if exists (
+    select 1 from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relname = 'profiles' and c.relrowsecurity = true
+  ) then
+    execute 'drop policy if exists "profiles_select_saldo" on public.profiles';
+    execute 'create policy "profiles_select_saldo" on public.profiles for select using (true)';
+  end if;
+end $$;

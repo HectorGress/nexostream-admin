@@ -7,6 +7,35 @@ import { notificarRecargaTelegram } from '@/lib/telegramLogic'
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+export async function GET(req: Request) {
+  try {
+    const auth = req.headers.get('authorization') || ''
+    const idToken = auth.startsWith('Bearer ') ? auth.slice(7).trim() : ''
+    const user = await verificarToken(idToken)
+    if (!user) {
+      return NextResponse.json({ error: 'Tu sesión no es válida.' }, { status: 401 })
+    }
+
+    const db = sbAdmin()
+    const { data: perfil, error } = await db
+      .from('profiles')
+      .select('id, saldo')
+      .eq('id', user.uid)
+      .maybeSingle()
+
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 500 })
+    }
+
+    return NextResponse.json(
+      { ok: true, id: user.uid, saldo: Number(perfil?.saldo || 0) },
+      { headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate' } }
+    )
+  } catch (e: any) {
+    return NextResponse.json({ error: e?.message || 'Error interno' }, { status: 500 })
+  }
+}
+
 export async function POST(req: Request) {
   try {
     const body = await req.json()

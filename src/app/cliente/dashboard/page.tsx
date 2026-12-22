@@ -233,6 +233,7 @@ export default function ClienteDashboard() {
       timer = setTimeout(() => { loadCatalogo() }, 300)
     }
     const refrescarCuentas = () => { loadMisCuentas(uid) }
+    const refrescarPerfil = () => { loadPerfil(uid) }
     const refrescarReportes = () => {
       if (ultimaConsultaRef.current) consultarRef.current?.(ultimaConsultaRef.current, true)
     }
@@ -242,15 +243,26 @@ export default function ClienteDashboard() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'servicios_catalogo' }, refrescarCatalogo)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'reportes' }, refrescarReportes)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'cuentas_clientes', filter: `usuario_id=eq.${uid}` }, refrescarCuentas)
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'profiles', filter: `id=eq.${uid}` },
+        (payload: any) => {
+          if (payload?.new && payload.new.saldo !== undefined) {
+            setPerfil((prev: any) => (prev ? { ...prev, ...payload.new } : payload.new))
+          }
+          loadPerfil(uid)
+        }
+      )
       .subscribe()
 
     const refrescarTodo = () => {
       if (document.visibilityState !== 'visible') return
       loadCatalogo()
+      refrescarPerfil()
       refrescarCuentas()
       refrescarReportes()
     }
-    const intervalo = setInterval(refrescarTodo, 30000)
+    const intervalo = setInterval(refrescarTodo, 8000)
     document.addEventListener('visibilitychange', refrescarTodo)
 
     return () => {
@@ -269,10 +281,35 @@ export default function ClienteDashboard() {
   const loadPerfil = async (uid: string) => {
     const { data } = await supabase
       .from('profiles')
-      .select('id, nombre, cliente_id, rol')
+      .select('id, nombre, cliente_id, rol, saldo')
       .eq('id', uid)
       .maybeSingle()
-    setPerfil(data || null)
+
+    let saldoApi: number | null = null
+    try {
+      const token = await auth.currentUser?.getIdToken()
+      if (token) {
+        const res = await fetch('/api/cliente/wallet', {
+          method: 'GET',
+          headers: { Authorization: `Bearer ${token}` },
+          cache: 'no-store',
+        })
+        if (res.ok) {
+          const json = await res.json()
+          if (typeof json?.saldo === 'number') saldoApi = json.saldo
+        }
+      }
+    } catch {
+      // Respaldo: usa el valor leído de Supabase directamente
+    }
+
+    if (data) {
+      setPerfil(saldoApi !== null ? { ...data, saldo: saldoApi } : data)
+    } else if (saldoApi !== null) {
+      setPerfil({ id: uid, saldo: saldoApi })
+    } else {
+      setPerfil(null)
+    }
     setPerfilCargado(true)
   }
 
