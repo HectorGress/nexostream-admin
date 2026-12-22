@@ -1201,10 +1201,13 @@ export default function ClienteDashboard() {
             saldo={saldoActual}
             dark={darkMode}
             onAbrirRecarga={(faltante) => abrirModalRecarga(faltante)}
-            onCompraExitosa={async (nuevoSaldo) => {
+            onCompraExitosa={async (nuevoSaldo, resumen) => {
               setPerfil((prev: any) => (prev ? { ...prev, saldo: nuevoSaldo } : prev))
-              if (user?.uid) await loadPerfil(user.uid)
-              setTab('pagos')
+              if (user?.uid) {
+                await Promise.all([loadPerfil(user.uid), loadMisCuentas(user.uid)])
+              }
+              const entregadas = resumen?.entregadas || []
+              setTab(entregadas.length > 0 ? 'cuentas' : 'pagos')
             }}
           />
         )}

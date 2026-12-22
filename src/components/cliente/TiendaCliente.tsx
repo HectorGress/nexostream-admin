@@ -42,7 +42,7 @@ type Props = {
   saldo: number
   dark: boolean
   onAbrirRecarga: (montoFaltante?: number) => void
-  onCompraExitosa: (nuevoSaldo: number) => void
+  onCompraExitosa: (nuevoSaldo: number, resumen?: { entregadas?: any[]; pendientes?: any[] }) => void
 }
 
 const FILTROS = ['Todas', ...CATEGORIAS_INDIVIDUALES, 'Combos'] as const
@@ -148,9 +148,17 @@ export default function TiendaCliente({ catalogo, saldo, dark, onAbrirRecarga, o
         accion: 'comprar',
         items: carrito.map((i) => ({ id: i.id, nombre: i.nombre, precio: i.precio, cantidad: i.cantidad })),
       })
+      const entregadas = Array.isArray(res.entregadas) ? res.entregadas : []
+      const pendientes = Array.isArray(res.pendientes) ? res.pendientes : []
       setCarrito([])
-      onCompraExitosa(Number(res.nuevoSaldo ?? Math.max(0, saldo - totalCarrito)))
-      toast.success('¡Compra pagada con tu saldo! Recibirás tus accesos pronto.')
+      onCompraExitosa(Number(res.nuevoSaldo ?? Math.max(0, saldo - totalCarrito)), { entregadas, pendientes })
+      if (entregadas.length > 0 && pendientes.length === 0) {
+        toast.success('¡Compra lista! Tu cuenta ya está disponible en "Mis cuentas".')
+      } else if (entregadas.length > 0 && pendientes.length > 0) {
+        toast.success(`¡${entregadas.length} cuenta(s) lista(s) en "Mis cuentas"! ${pendientes.length} quedó pendiente de asignación.`)
+      } else {
+        toast.success('¡Compra pagada con tu saldo! Quedó pendiente de asignación; te avisaremos en cuanto esté lista.')
+      }
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'No se pudo completar la compra.')
     } finally {
