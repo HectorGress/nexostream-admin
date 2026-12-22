@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { useTema } from '@/lib/useTema'
-import { Inbox, Megaphone, Gift, ShoppingBag, Activity, UserPlus, Award } from 'lucide-react'
+import { Inbox, Megaphone, Gift, ShoppingBag, Activity, UserPlus, Award, KeyRound } from 'lucide-react'
 import { useAdminGuard } from '@/lib/useAdminGuard'
 import { makeUi, Skeleton } from '@/lib/ui'
 import SolicitudesAdmin from '@/components/admin/SolicitudesAdmin'
@@ -12,11 +12,13 @@ import PedidosAdmin from '@/components/admin/PedidosAdmin'
 import InteresadosAdmin from '@/components/admin/InteresadosAdmin'
 import EstadoServiciosAdmin from '@/components/admin/EstadoServiciosAdmin'
 import CanjesLealtadAdmin from '@/components/admin/CanjesLealtadAdmin'
+import CodigosAdmin from '@/components/admin/CodigosAdmin'
 import PushActivar from '@/components/PushActivar'
 
 const TABS = [
   { id: 'solicitudes', nombre: 'Solicitudes de renovación', icono: Inbox },
   { id: 'pedidos', nombre: 'Pedidos', icono: ShoppingBag },
+  { id: 'codigos', nombre: 'Códigos', icono: KeyRound },
   { id: 'lealtad', nombre: 'Canjes de lealtad', icono: Award },
   { id: 'interesados', nombre: 'Interesados', icono: UserPlus },
   { id: 'avisos', nombre: 'Avisos', icono: Megaphone },
@@ -77,6 +79,7 @@ export default function CentroPage() {
 
         {tab === 'solicitudes' && <SolicitudesAdmin dark={darkMode} />}
         {tab === 'pedidos' && <PedidosAdmin dark={darkMode} />}
+        {tab === 'codigos' && <CodigosAdmin dark={darkMode} />}
         {tab === 'lealtad' && <CanjesLealtadAdmin dark={darkMode} />}
         {tab === 'interesados' && <InteresadosAdmin dark={darkMode} />}
         {tab === 'avisos' && <AvisosAdmin dark={darkMode} />}

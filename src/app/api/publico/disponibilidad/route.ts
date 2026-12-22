@@ -24,7 +24,7 @@ export async function GET() {
     const [mRes, cRes, kRes] = await Promise.all([
       db.from('cuentas_madre').select('id, servicio, fecha_vencimiento, max_perfiles'),
       db.from('cuentas_clientes').select('id, cuenta_madre_id'),
-      db.from('servicios_catalogo').select('id, nombre, categoria, precio, descripcion, activo').eq('activo', true).order('id', { ascending: true }),
+      db.from('servicios_catalogo').select('*').eq('activo', true).order('id', { ascending: true }),
     ])
 
     const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' })

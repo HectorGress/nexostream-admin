@@ -15,9 +15,11 @@ import {
 } from '@/lib/catalogoHelpers'
 import ServicioPunto from '@/components/ServicioPunto'
 import ServicioBadge from '@/components/ServicioBadge'
+import ServicioLogo from '@/components/ServicioLogo'
 import EstadoServicios from '@/components/EstadoServicios'
 import LogoNexo from '@/components/LogoNexo'
 import AsistenteBot from '@/components/publico/AsistenteBot'
+import { TERMINOS_PLATAFORMA_DEFECTO } from '@/lib/configNegocio'
 
 type ServicioPublico = {
   id: number
@@ -25,6 +27,8 @@ type ServicioPublico = {
   categoria: string
   precio: number
   descripcion?: string | null
+  terminos_condiciones?: string | null
+  imagen_url?: string | null
   categoria_grupo?: string
   libres: number
   semaforo: 'disponible' | 'ultimos' | 'bajo_pedido' | 'agotado'
@@ -358,15 +362,21 @@ export default function PaginaPublica() {
                     const duracion = extraerDuracionTexto(i.nombre, i.descripcion)
                     const sem = estiloSemaforo(i.semaforo)
                     return (
-                      <div key={i.id || i.nombre} className="rounded-2xl border border-slate-200 bg-slate-50 p-5 flex flex-col hover:border-indigo-300 transition">
+                      <div key={i.id || i.nombre} className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-main)] p-5 flex flex-col hover:border-[var(--accent-primary)]/40 transition">
                         <div className="flex items-center justify-between gap-2">
-                          <ServicioBadge servicio={i.nombre} dark={false} />
-                          <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-white border border-slate-200 text-slate-600 shrink-0">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <ServicioLogo servicio={i.nombre} imagenUrl={i.imagen_url} size={34} />
+                            <ServicioBadge servicio={i.nombre} dark={false} />
+                          </div>
+                          <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-white border border-[var(--border-subtle)] text-[var(--text-secondary)] shrink-0">
                             {duracion}
                           </span>
                         </div>
 
-                        {i.descripcion && <p className="text-sm text-slate-600 mt-2.5">{i.descripcion}</p>}
+                        {i.descripcion && <p className="text-sm text-[var(--text-secondary)] mt-2.5">{i.descripcion}</p>}
+                        <p className="text-[11px] text-[var(--text-secondary)] mt-2 leading-relaxed">
+                          {i.terminos_condiciones || TERMINOS_PLATAFORMA_DEFECTO}
+                        </p>
 
                         {/* Badge de semáforo en tiempo real */}
                         <div className="mt-3">

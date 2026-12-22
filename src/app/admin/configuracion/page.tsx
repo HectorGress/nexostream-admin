@@ -711,17 +711,69 @@ export default function ConfiguracionAdminPage() {
             ))}
           </div>
 
-          <div className="grid md:grid-cols-2 gap-4">
-            <textarea
-              rows={7}
-              value={plantillaActual}
-              onChange={(e) => actualizarPlantilla(e.target.value)}
-              className={`${ui.input} font-mono text-xs`}
-            />
-            <div className={`p-4 rounded-xl border text-xs whitespace-pre-line ${ui.cardInner}`}>
-              <p className={`text-[11px] font-semibold uppercase tracking-wide mb-2 ${ui.muted}`}>Vista previa</p>
-              {vistaPreviaTpl.replace(/\*/g, '')}
+            <div className="grid md:grid-cols-2 gap-4">
+              <textarea
+                rows={7}
+                value={plantillaActual}
+                onChange={(e) => actualizarPlantilla(e.target.value)}
+                className={`${ui.input} font-mono text-xs`}
+              />
+              <div className={`p-4 rounded-xl border text-xs whitespace-pre-line ${ui.cardInner}`}>
+                <p className={`text-[11px] font-semibold uppercase tracking-wide mb-2 ${ui.muted}`}>Vista previa</p>
+                {vistaPreviaTpl.replace(/\*/g, '')}
+              </div>
             </div>
+          </section>
+
+        {/* ─── 5. Redes sociales y enlaces de soporte ─── */}
+        <section className={`p-5 sm:p-6 rounded-2xl border space-y-4 ${ui.card}`}>
+          <div>
+            <h2 className="font-semibold text-base">Redes sociales y soporte (Footer del Portal Cliente)</h2>
+            <p className={`text-xs ${ui.muted}`}>
+              Se muestran en el pie de página del portal con la invitación “Síguenos y revisa nuestras referencias”.
+            </p>
+          </div>
+          <div className="grid sm:grid-cols-2 gap-3">
+            <label className="block space-y-1">
+              <span className={`text-xs font-medium ${ui.muted}`}>Facebook (URL)</span>
+              <input
+                type="url"
+                placeholder="https://facebook.com/tu-pagina"
+                value={cfg.redes_sociales.facebook}
+                onChange={(e) => actualizar('redes_sociales', { ...cfg.redes_sociales, facebook: e.target.value })}
+                className={ui.input}
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className={`text-xs font-medium ${ui.muted}`}>Instagram (URL)</span>
+              <input
+                type="url"
+                placeholder="https://instagram.com/tu-cuenta"
+                value={cfg.redes_sociales.instagram}
+                onChange={(e) => actualizar('redes_sociales', { ...cfg.redes_sociales, instagram: e.target.value })}
+                className={ui.input}
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className={`text-xs font-medium ${ui.muted}`}>WhatsApp Soporte (URL o número con lada)</span>
+              <input
+                type="text"
+                placeholder="https://wa.me/521..."
+                value={cfg.redes_sociales.whatsapp}
+                onChange={(e) => actualizar('redes_sociales', { ...cfg.redes_sociales, whatsapp: e.target.value })}
+                className={ui.input}
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className={`text-xs font-medium ${ui.muted}`}>Telegram Soporte (URL)</span>
+              <input
+                type="url"
+                placeholder="https://t.me/tu_soporte"
+                value={cfg.redes_sociales.telegram}
+                onChange={(e) => actualizar('redes_sociales', { ...cfg.redes_sociales, telegram: e.target.value })}
+                className={ui.input}
+              />
+            </label>
           </div>
         </section>
       </form>

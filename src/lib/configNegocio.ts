@@ -17,6 +17,23 @@ export type NivelLealtad = {
   activo: boolean
 }
 
+export type HerramientaCodigo = {
+  id: string
+  plataforma: string
+  titulo: string
+  url: string
+  instrucciones: string
+  general: boolean
+  activo: boolean
+}
+
+export type RedesSociales = {
+  facebook: string
+  instagram: string
+  whatsapp: string
+  telegram: string
+}
+
 export type ConfigNegocio = {
   banco: string
   clabe: string
@@ -30,6 +47,8 @@ export type ConfigNegocio = {
   plantillas: Partial<PlantillasMarca>
   descuentos_plataformas: DescuentosPlataformas
   beneficios_lealtad: NivelLealtad[]
+  codigos_plataformas: HerramientaCodigo[]
+  redes_sociales: RedesSociales
 }
 
 export const DESCUENTOS_PLATAFORMAS_DEFECTO: DescuentosPlataformas = {
@@ -43,6 +62,36 @@ export const BENEFICIOS_LEALTAD_DEFECTO: NivelLealtad[] = [
   { meses: 6, nombre: 'Plata (6 meses)', beneficio: 'Reembolso del 50% en cualquier compra (uso único)', uso_unico: true, activo: true },
   { meses: 9, nombre: 'Oro (9 meses)', beneficio: '100% de reembolso + 1 cuenta gratis', uso_unico: true, activo: true },
 ]
+
+export const CODIGOS_PLATAFORMAS_DEFECTO: HerramientaCodigo[] = [
+  {
+    id: 'netflix-codigos',
+    plataforma: 'Netflix',
+    titulo: 'Consultar código de hogar / inicio Netflix',
+    url: '',
+    instrucciones: 'Ingresa el correo de tu cuenta Netflix y copia el código de 4 dígitos o enlace de actualización.',
+    general: false,
+    activo: true,
+  },
+  {
+    id: 'disney-codigos',
+    plataforma: 'Disney+',
+    titulo: 'Consultar código de acceso Disney+',
+    url: '',
+    instrucciones: 'Introduce el correo de tu cuenta Disney+ para obtener tu código temporal de 6 dígitos.',
+    general: false,
+    activo: true,
+  },
+]
+
+export const REDES_SOCIALES_DEFECTO: RedesSociales = {
+  facebook: 'https://facebook.com',
+  instagram: 'https://instagram.com',
+  whatsapp: '',
+  telegram: '',
+}
+
+export const TERMINOS_PLATAFORMA_DEFECTO = 'Garantía de 30 días · 1 dispositivo por perfil · Sujeto a cambios'
 
 export const CONFIG_NEGOCIO_STORAGE_KEY = 'nexo_config_negocio_v1'
 
@@ -59,6 +108,8 @@ export const CONFIG_NEGOCIO_DEFECTO: ConfigNegocio = {
   plantillas: {},
   descuentos_plataformas: { ...DESCUENTOS_PLATAFORMAS_DEFECTO },
   beneficios_lealtad: BENEFICIOS_LEALTAD_DEFECTO.map((b) => ({ ...b })),
+  codigos_plataformas: CODIGOS_PLATAFORMAS_DEFECTO.map((c) => ({ ...c })),
+  redes_sociales: { ...REDES_SOCIALES_DEFECTO },
 }
 
 function numPorcentaje(v: any, def: number): number {
@@ -93,6 +144,28 @@ export function normalizarConfigNegocio(raw: any): ConfigNegocio {
     activo: typeof b?.activo === 'boolean' ? b.activo : true,
   })).sort((a: NivelLealtad, b: NivelLealtad) => a.meses - b.meses)
 
+  const codigosRaw = Array.isArray(raw?.codigos_plataformas)
+    ? raw.codigos_plataformas
+    : CODIGOS_PLATAFORMAS_DEFECTO
+
+  const codigos_plataformas: HerramientaCodigo[] = codigosRaw.map((c: any, idx: number) => ({
+    id: String(c?.id || `codigo-${idx + 1}`).trim(),
+    plataforma: String(c?.plataforma || 'General').trim(),
+    titulo: String(c?.titulo || `Consultar código ${c?.plataforma || ''}`).trim(),
+    url: String(c?.url || '').trim(),
+    instrucciones: String(c?.instrucciones || '').trim(),
+    general: typeof c?.general === 'boolean' ? c.general : false,
+    activo: typeof c?.activo === 'boolean' ? c.activo : true,
+  }))
+
+  const redesRaw = raw?.redes_sociales || {}
+  const redes_sociales: RedesSociales = {
+    facebook: typeof redesRaw.facebook === 'string' ? redesRaw.facebook.trim() : REDES_SOCIALES_DEFECTO.facebook,
+    instagram: typeof redesRaw.instagram === 'string' ? redesRaw.instagram.trim() : REDES_SOCIALES_DEFECTO.instagram,
+    whatsapp: typeof redesRaw.whatsapp === 'string' ? redesRaw.whatsapp.trim() : '',
+    telegram: typeof redesRaw.telegram === 'string' ? redesRaw.telegram.trim() : '',
+  }
+
   return {
     banco: typeof raw?.banco === 'string' && raw.banco.trim() ? raw.banco.trim() : CONFIG_NEGOCIO_DEFECTO.banco,
     clabe: typeof raw?.clabe === 'string' ? raw.clabe.replace(/\D/g, '').slice(0, 18) : CONFIG_NEGOCIO_DEFECTO.clabe,
@@ -112,6 +185,8 @@ export function normalizarConfigNegocio(raw: any): ConfigNegocio {
     plantillas: raw?.plantillas && typeof raw.plantillas === 'object' ? raw.plantillas : {},
     descuentos_plataformas,
     beneficios_lealtad,
+    codigos_plataformas,
+    redes_sociales,
   }
 }
 

@@ -200,3 +200,139 @@ export async function buscarTexto(q: string): Promise<string> {
   }
   return lineas.length ? lineas.join('\n\n') : `No encontré nada con “${esc(limpio)}”.`
 }
+
+/* ───────── Recargas de saldo por transferencia ───────── */
+
+export function textoRecarga(r: any) {
+  return (
+    `💳 <b>Nueva recarga de saldo por transferencia</b>\n\n` +
+    `👤 <b>Cliente:</b> ${esc(r.cliente_nombre || 'Cliente')}${r.cliente_handle ? ` (@${esc(r.cliente_handle)})` : ''}\n` +
+    `💵 <b>Monto:</b> ${dinero(r.monto)} MXN\n` +
+    `🏦 <b>Titular del pago:</b> ${esc(r.titular_pago || 'N/A')}\n` +
+    `🆔 <b>ID recarga:</b> #${r.id}`
+  )
+}
+
+export const tecladoRecarga = (id: number) => ({
+  inline_keyboard: [
+    [
+      { text: '✅ Aprobar recarga', callback_data: `aprobar_recarga:${id}` },
+      { text: '❌ Rechazar', callback_data: `rechazar_recarga:${id}` },
+    ],
+  ],
+})
+
+export async function notificarRecargaTelegram(r: any) {
+  if (!r?.id) return 0
+  const chats = await chatsAdmin()
+  if (chats.length === 0) return 0
+  const txt = textoRecarga(r)
+  const extra = { reply_markup: tecladoRecarga(r.id) }
+  let enviados = 0
+  await Promise.all(
+    chats.map(async (c) => {
+      if ((await mensaje(c.chat_id, txt, extra)).ok) enviados++
+    })
+  )
+  return enviados
+}
+
+export async function resolverRecargaTelegram(
+  id: number,
+  estado: 'aprobada' | 'rechazada',
+  quien: string
+): Promise<{ ok: boolean; texto: string }> {
+  const db = sbAdmin()
+
+  // Toma atómicamente la recarga pendiente para evitar doble acreditación
+  const { data: rec } = await db
+    .from('recargas_saldo')
+    .update({
+      estado,
+      admin_email: quien,
+      resuelto_at: new Date().toISOString(),
+    })
+    .eq('id', id)
+    .eq('estado', 'pendiente')
+    .select('*')
+    .maybeSingle()
+
+  if (!rec) {
+    const { data: actual } = await db
+      .from('recargas_saldo')
+      .select('estado, admin_email')
+      .eq('id', id)
+      .maybeSingle()
+    return {
+      ok: false,
+      texto: actual
+        ? `Esta recarga (#${id}) ya estaba ${actual.estado}${actual.admin_email ? ` (${actual.admin_email})` : ''}.`
+        : `No encontré la recarga #${id}.`,
+    }
+  }
+
+  if (estado === 'aprobada') {
+    const { data: perfil } = await db
+      .from('profiles')
+      .select('saldo')
+      .eq('id', rec.usuario_id)
+      .maybeSingle()
+
+    const saldoActual = Number(perfil?.saldo || 0)
+    const nuevoSaldo = Math.round((saldoActual + Number(rec.monto || 0)) * 100) / 100
+
+    const { error: errSaldo } = await db
+      .from('profiles')
+      .update({ saldo: nuevoSaldo })
+      .eq('id', rec.usuario_id)
+
+    if (errSaldo) {
+      await db
+        .from('recargas_saldo')
+        .update({ estado: 'pendiente', admin_email: null, resuelto_at: null })
+        .eq('id', id)
+      return { ok: false, texto: `Error al acreditar saldo: ${errSaldo.message}` }
+    }
+
+    await db.from('pagos').insert([
+      {
+        cliente_nombre: rec.cliente_nombre || 'Cliente',
+        servicio: 'Recarga de saldo',
+        monto: Number(rec.monto || 0),
+        dias: 0,
+        admin_email: quien,
+        nota: `Recarga aprobada desde Telegram · Titular: ${rec.titular_pago}`,
+      },
+    ])
+
+    await avisarCliente(
+      rec.usuario_id,
+      'Saldo acreditado ✅',
+      `Se acreditaron $${Number(rec.monto).toFixed(2)} MXN a tu billetera.`
+    )
+
+    return {
+      ok: true,
+      texto:
+        `✅ <b>Recarga #${id} APROBADA</b>\n\n` +
+        `👤 ${esc(rec.cliente_nombre || 'Cliente')}${rec.cliente_handle ? ` (@${esc(rec.cliente_handle)})` : ''}\n` +
+        `💵 ${dinero(rec.monto)} MXN acreditados · Nuevo saldo: ${dinero(nuevoSaldo)}\n` +
+        `👮 Por: ${esc(quien)}`,
+    }
+  }
+
+  await avisarCliente(
+    rec.usuario_id,
+    'Recarga rechazada',
+    'No pudimos verificar tu transferencia. Contáctanos en soporte.'
+  )
+
+  return {
+    ok: true,
+    texto:
+      `❌ <b>Recarga #${id} RECHAZADA</b>\n\n` +
+      `👤 ${esc(rec.cliente_nombre || 'Cliente')}${rec.cliente_handle ? ` (@${esc(rec.cliente_handle)})` : ''}\n` +
+      `💵 ${dinero(rec.monto)} MXN · Titular: ${esc(rec.titular_pago)}\n` +
+      `👮 Por: ${esc(quien)}`,
+  }
+}

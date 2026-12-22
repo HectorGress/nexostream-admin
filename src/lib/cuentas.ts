@@ -133,13 +133,10 @@ export async function propagarCambiosCuentaMadre(
   }
 
   // Cambios ADMINISTRATIVOS (se actualizan en silencio, sin Push)
+  // Nota: fecha_vencimiento de la Cuenta Madre es independiente y NO modifica la vigencia de los clientes asignados.
   if (norm(nuevo.servicio) !== norm(anterior.servicio)) {
     patch.servicio = norm(nuevo.servicio)
     cambiosAdministrativos.push('Servicio')
-  }
-  if (norm(nuevo.fecha_vencimiento) !== norm(anterior.fecha_vencimiento)) {
-    patch.fecha_vencimiento = nuevo.fecha_vencimiento
-    cambiosAdministrativos.push('Vencimiento')
   }
   if (
     norm(nuevo.panel_url) !== norm(anterior.panel_url) ||

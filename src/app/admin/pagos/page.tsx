@@ -2,13 +2,15 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, ChevronLeft, ChevronRight, RefreshCw, Sun, Moon, Search, Wallet } from 'lucide-react'
+import { ArrowLeft, ChevronLeft, ChevronRight, RefreshCw, Sun, Moon, Search, Wallet, CheckCircle2, XCircle, Loader2, Clock } from 'lucide-react'
+import { toast } from 'sonner'
 import { createClient } from '@/lib/supabase'
 import { formatearFecha } from '@/lib/cuentas'
 import { useAdminGuard } from '@/lib/useAdminGuard'
 import { useTema } from '@/lib/useTema'
-import { makeUi, toneClasses, Skeleton } from '@/lib/ui'
+import { makeUi, toneClasses, Skeleton, Pill } from '@/lib/ui'
 import { dinero } from '@/lib/extras'
+import { llamarApi } from '@/lib/apiCliente'
 
 export default function PagosPage() {
   const autorizado = useAdminGuard()
@@ -20,6 +22,8 @@ export default function PagosPage() {
     return new Date(d.getFullYear(), d.getMonth(), 1)
   })
   const [pagos, setPagos] = useState<any[]>([])
+  const [recargas, setRecargas] = useState<any[]>([])
+  const [procesandoRec, setProcesandoRec] = useState<number | null>(null)
   const [busqueda, setBusqueda] = useState('')
   const [cargando, setCargando] = useState(true)
   const [errorCarga, setErrorCarga] = useState('')
@@ -31,15 +35,32 @@ export default function PagosPage() {
     setErrorCarga('')
     const inicio = new Date(mes.getFullYear(), mes.getMonth(), 1)
     const fin = new Date(mes.getFullYear(), mes.getMonth() + 1, 1)
-    const { data, error } = await supabase
-      .from('pagos')
-      .select('*')
-      .gte('created_at', inicio.toISOString())
-      .lt('created_at', fin.toISOString())
-      .order('created_at', { ascending: false })
+    const [{ data, error }, recRes] = await Promise.all([
+      supabase
+        .from('pagos')
+        .select('*')
+        .gte('created_at', inicio.toISOString())
+        .lt('created_at', fin.toISOString())
+        .order('created_at', { ascending: false }),
+      llamarApi('/api/admin/recargas', { accion: 'listar' }).catch(() => ({ recargas: [] })),
+    ])
     if (error) setErrorCarga(error.message)
     setPagos(data || [])
+    setRecargas(recRes?.recargas || [])
     setCargando(false)
+  }
+
+  const resolverRecarga = async (id: number, estado: 'aprobada' | 'rechazada') => {
+    setProcesandoRec(id)
+    try {
+      await llamarApi('/api/admin/recargas', { accion: 'resolver', id, estado })
+      toast.success(estado === 'aprobada' ? 'Recarga aprobada y saldo acreditado al cliente' : 'Recarga rechazada')
+      await cargar()
+    } catch (e: unknown) {
+      toast.error(e instanceof Error ? e.message : 'No se pudo procesar la recarga')
+    } finally {
+      setProcesandoRec(null)
+    }
   }
 
   useEffect(() => {
@@ -125,6 +146,64 @@ export default function PagosPage() {
           <div role="alert" className={`p-3 rounded-xl border text-sm ${toneClasses(darkMode, 'danger')}`}>
             No se pudieron cargar los pagos: {errorCarga}. ¿Ya corriste el SQL en Supabase?
           </div>
+        )}
+
+        {/* Recargas de saldo por aprobar */}
+        {recargas.length > 0 && (
+          <section className={`p-5 rounded-2xl border space-y-3 ${ui.card}`}>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-semibold flex items-center gap-2">
+                <Clock size={17} className="text-[#C4123D]" /> Recargas de saldo por transferencia
+              </h2>
+              <Pill dark={darkMode} tone="warning">
+                {recargas.filter((r) => r.estado === 'pendiente').length} pendiente(s)
+              </Pill>
+            </div>
+            <div className={`divide-y ${ui.divide}`}>
+              {recargas.slice(0, 20).map((r) => {
+                const pend = r.estado === 'pendiente'
+                const busy = procesandoRec === r.id
+                return (
+                  <div key={r.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-semibold text-sm">{r.cliente_nombre || 'Cliente'}</span>
+                        {r.cliente_handle && <span className={`text-xs font-mono ${ui.muted}`}>@{r.cliente_handle}</span>}
+                        <Pill dark={darkMode} tone={pend ? 'warning' : r.estado === 'aprobada' ? 'success' : 'danger'}>
+                          {r.estado}
+                        </Pill>
+                      </div>
+                      <p className={`text-xs ${ui.muted}`}>
+                        Titular transferencia: <strong className="text-[var(--text-primary)]">{r.titular_pago}</strong> ·{' '}
+                        <strong className="text-[#C4123D]">{dinero(Number(r.monto || 0))}</strong>
+                      </p>
+                    </div>
+                    {pend && (
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => resolverRecarga(r.id, 'aprobada')}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#21865B] text-white hover:opacity-90 transition disabled:opacity-50"
+                        >
+                          {busy ? <Loader2 size={13} className="animate-spin" /> : <CheckCircle2 size={13} />}
+                          Aprobar y acreditar
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => resolverRecarga(r.id, 'rechazada')}
+                          className={ui.btnGhost}
+                        >
+                          <XCircle size={13} /> Rechazar
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          </section>
         )}
 
         <section className="grid grid-cols-2 md:grid-cols-4 gap-3">

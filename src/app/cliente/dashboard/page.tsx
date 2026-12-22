@@ -12,7 +12,8 @@ import type { Tone } from '@/lib/cuentas'
 import {
   Sun, Moon, LogOut, Copy, Check, Landmark, Sparkles, UserRound, Crown, LifeBuoy,
   Send, Search, Inbox, SearchX, Lightbulb, Loader2, Home, Tv, Eye, EyeOff,
-  ExternalLink, KeyRound, X, AtSign, AlertCircle, Receipt, Trash2
+  ExternalLink, KeyRound, X, AtSign, AlertCircle, Receipt, Trash2, MessageCircle, AlertTriangle,
+  Wallet, ShoppingBag, Plus
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import PushActivar from '@/components/PushActivar'
@@ -31,16 +32,21 @@ import EstadoServicios from '@/components/EstadoServicios'
 import PedirServicio from '@/components/PedirServicio'
 import ServicioPunto from '@/components/ServicioPunto'
 import ServicioBadge from '@/components/ServicioBadge'
+import ServicioLogo from '@/components/ServicioLogo'
 import LogoNexo from '@/components/LogoNexo'
 import AsistenteBot from '@/components/publico/AsistenteBot'
+import ModalRecarga from '@/components/cliente/ModalRecarga'
+import TiendaCliente from '@/components/cliente/TiendaCliente'
 import { useTema } from '@/lib/useTema'
 import { makeUi } from '@/lib/ui'
 import {
   CONFIG_NEGOCIO_DEFECTO,
+  TERMINOS_PLATAFORMA_DEFECTO,
   obtenerConfigNegocioLocal,
   formatearTarjeta,
   type ConfigNegocio,
 } from '@/lib/configNegocio'
+import { claveServicio } from '@/lib/configPublico'
 import {
   CATEGORIAS_INDIVIDUALES,
   esCombo,
@@ -143,7 +149,9 @@ export default function ClienteDashboard() {
     window.addEventListener('nexo-config-actualizada', syncCfg)
     return () => window.removeEventListener('nexo-config-actualizada', syncCfg)
   }, [])
-  const [tab, setTab] = useState<'inicio' | 'cuentas' | 'pagos' | 'soporte'>('inicio')
+  const [tab, setTab] = useState<'inicio' | 'tienda' | 'cuentas' | 'pagos' | 'soporte'>('inicio')
+  const [modalRecarga, setModalRecarga] = useState(false)
+  const [montoSugeridoRecarga, setMontoSugeridoRecarga] = useState<number | undefined>(undefined)
 
   // Perfil del cliente (nombre + ID único)
   const [perfil, setPerfil] = useState<any>(null)
@@ -584,12 +592,56 @@ export default function ClienteDashboard() {
   }).length
   const sinId = perfilCargado && perfil?.rol !== 'admin' && !perfil?.cliente_id
 
+  const cuentaPrincipal = misCuentas[0] || null
+  const otrasCuentas = misCuentas.slice(1)
+
+  const obtenerTerminosServicio = (nombre?: string | null): string => {
+    const s = (nombre || '').trim().toLowerCase()
+    if (!s) return TERMINOS_PLATAFORMA_DEFECTO
+    const cs = claveServicio(s)
+    const match = catalogo.find((item) => {
+      const n = String(item.nombre || '').trim().toLowerCase()
+      return n === s || (cs && claveServicio(n) === cs)
+    })
+    return match?.terminos_condiciones || TERMINOS_PLATAFORMA_DEFECTO
+  }
+
+  const obtenerImagenServicio = (nombre?: string | null): string | null => {
+    const s = (nombre || '').trim().toLowerCase()
+    if (!s) return null
+    const cs = claveServicio(s)
+    const match = catalogo.find((item) => {
+      const n = String(item.nombre || '').trim().toLowerCase()
+      return n === s || (cs && claveServicio(n) === cs)
+    })
+    return match?.imagen_url || null
+  }
+
+  // Herramientas de "Consultar códigos" filtradas a plataformas que tiene el cliente (o generales)
+  const codigosVisibles = (cfgNegocio.codigos_plataformas || []).filter((tool) => {
+    if (!tool.activo || !tool.url) return false
+    if (tool.general) return true
+    const platTool = (tool.plataforma || '').toLowerCase()
+    const claveTool = claveServicio(platTool)
+    return misCuentas.some((c) => {
+      const sc = String(c.servicio || '').toLowerCase()
+      return sc.includes(platTool) || platTool.includes(sc) || (claveTool && claveServicio(sc) === claveTool)
+    })
+  })
+
   const tabs = [
     { id: 'inicio', name: 'Inicio', icon: Home, count: null as number | null },
+    { id: 'tienda', name: 'Tienda', icon: ShoppingBag, count: null as number | null },
     { id: 'cuentas', name: 'Mis cuentas', icon: Tv, count: misCuentas.length },
     { id: 'pagos', name: 'Mis pagos', icon: Receipt, count: null as number | null },
     { id: 'soporte', name: 'Soporte', icon: LifeBuoy, count: null as number | null },
   ] as const
+
+  const saldoActual = Number(perfil?.saldo || 0)
+  const abrirModalRecarga = (sugerido?: number) => {
+    setMontoSugeridoRecarga(sugerido)
+    setModalRecarga(true)
+  }
 
   /* ───────── Carga inicial (skeleton) ───────── */
   if (loading) {
@@ -646,7 +698,18 @@ export default function ClienteDashboard() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            {/* Billetera / Saldo */}
+            <button
+              type="button"
+              onClick={() => abrirModalRecarga()}
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-[#C4123D] bg-[#C4123D] text-white hover:opacity-90 transition tabular-nums shadow-xs"
+              title="Recargar saldo por transferencia"
+            >
+              <Wallet size={15} />
+              <span>${saldoActual.toFixed(2)} MXN</span>
+              <Plus size={14} className="shrink-0" />
+            </button>
             <button onClick={abrirPerfil} className={ui.btnGhost}>
               <UserRound size={16} /> <span className="hidden sm:inline">Mi perfil</span>
             </button>
@@ -715,16 +778,16 @@ export default function ClienteDashboard() {
             <AvisosBanner dark={darkMode} />
             <EstadoServicios dark={darkMode} />
 
-            {/* Tarjeta de Pago Oficial (sincronizada con Configuración) */}
-            <section className="rounded-2xl p-5 sm:p-6 text-white bg-gradient-to-r from-indigo-600 to-blue-600 shadow-lg shadow-indigo-600/20 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+            {/* Tarjeta de Pago Oficial (CLABE responsiva y acento #C4123D) */}
+            <section className="rounded-2xl p-5 sm:p-6 text-white bg-[#C4123D] flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
               <div className="flex items-start gap-3">
                 <div className="w-11 h-11 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
                   <Landmark size={22} />
                 </div>
-                <div className="space-y-0.5">
-                  <p className="text-xs text-indigo-100">Método de pago oficial</p>
+                <div className="space-y-0.5 min-w-0">
+                  <p className="text-xs text-white/80">Método de pago oficial</p>
                   <h2 className="text-lg font-bold">Banco: {cfgNegocio.banco}</h2>
-                  <p className="text-sm text-indigo-100 flex items-center gap-2 flex-wrap">
+                  <p className="text-sm text-white/90 flex items-center gap-2 flex-wrap">
                     <span>Beneficiario: <strong className="text-white">{cfgNegocio.beneficiario}</strong></span>
                     <button
                       type="button"
@@ -735,24 +798,27 @@ export default function ClienteDashboard() {
                     </button>
                   </p>
                   {cfgNegocio.instrucciones_transferencia && (
-                    <p className="text-xs text-indigo-100/90 pt-0.5">{cfgNegocio.instrucciones_transferencia}</p>
+                    <p className="text-xs text-white/85 pt-0.5">{cfgNegocio.instrucciones_transferencia}</p>
                   )}
                   {perfil?.cliente_id && (
-                    <p className="text-xs text-indigo-100 pt-0.5">Al pagar, avisa tu ID: <strong className="text-white">@{perfil.cliente_id}</strong></p>
+                    <p className="text-xs text-white/90 pt-0.5">Al pagar, avisa tu ID: <strong className="text-white">@{perfil.cliente_id}</strong></p>
                   )}
                 </div>
               </div>
 
-              <div className="flex flex-col gap-2 w-full md:w-auto">
-                <div className="flex items-center gap-3 p-3 rounded-xl bg-white/10 border border-white/20 justify-between">
-                  <div>
-                    <p className="text-[11px] text-indigo-100">CLABE interbancaria</p>
-                    <p className="font-mono text-base font-semibold tracking-wider">{cfgNegocio.clabe || clabeKlar}</p>
+              <div className="flex flex-col gap-2 w-full lg:w-auto lg:min-w-[340px]">
+                <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between p-3 rounded-xl bg-white/10 border border-white/20">
+                  <div className="min-w-0">
+                    <p className="text-[11px] text-white/80">CLABE interbancaria</p>
+                    <p className="font-mono text-base font-semibold tracking-wider tabular-nums break-all">
+                      {cfgNegocio.clabe || clabeKlar}
+                    </p>
                   </div>
                   <button
+                    type="button"
                     onClick={copyToClipboard}
-                    className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition shrink-0 ${
-                      copied ? 'bg-emerald-400 text-emerald-950' : 'bg-white text-indigo-700 hover:bg-indigo-50'
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition shrink-0 w-full justify-center whitespace-nowrap sm:w-auto ${
+                      copied ? 'bg-[#21865B] text-white' : 'bg-white text-[#C4123D] hover:bg-white/90'
                     }`}
                   >
                     {copied ? <Check size={14} /> : <Copy size={14} />}
@@ -760,15 +826,17 @@ export default function ClienteDashboard() {
                   </button>
                 </div>
                 {cfgNegocio.numero_tarjeta && (
-                  <div className="flex items-center gap-3 px-3 py-2 rounded-xl bg-white/10 border border-white/20 justify-between">
-                    <div>
-                      <p className="text-[10px] text-indigo-100">Número de tarjeta</p>
-                      <p className="font-mono text-sm font-semibold tracking-wider">{formatearTarjeta(cfgNegocio.numero_tarjeta)}</p>
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between px-3 py-2.5 rounded-xl bg-white/10 border border-white/20">
+                    <div className="min-w-0">
+                      <p className="text-[10px] text-white/80">Número de tarjeta</p>
+                      <p className="font-mono text-sm font-semibold tracking-wider tabular-nums break-all">
+                        {formatearTarjeta(cfgNegocio.numero_tarjeta)}
+                      </p>
                     </div>
                     <button
                       type="button"
                       onClick={() => copiar(cfgNegocio.numero_tarjeta, 'tarjeta-inicio', 'Número de tarjeta')}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white/90 text-indigo-700 hover:bg-white transition shrink-0"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white/90 text-[#C4123D] hover:bg-white transition shrink-0 w-full justify-center whitespace-nowrap sm:w-auto"
                     >
                       {copiedField === 'tarjeta-inicio' ? <Check size={13} /> : <Copy size={13} />}
                       {copiedField === 'tarjeta-inicio' ? '¡Copiada!' : 'Copiar'}
@@ -777,6 +845,175 @@ export default function ClienteDashboard() {
                 )}
               </div>
             </section>
+
+            {/* Tarjeta Principal Estilo Micelio (Cuenta Activa) + Lista "Tus cuentas" */}
+            {cuentaPrincipal && (() => {
+              const est = getSemaforoStatus(cuentaPrincipal.fecha_vencimiento)
+              const diasRest = est.dias ?? 0
+              const progresoNodos = diasRest <= 0 ? 0 : diasRest <= 5 ? 1 : diasRest <= 15 ? 2 : diasRest <= 24 ? 3 : 4
+              const etiquetaEstado = est.label === 'Estable' ? 'Activa' : est.label
+              const precioRenov = Number(cuentaPrincipal.precio_suscripcion || 0)
+
+              return (
+                <section className="grid lg:grid-cols-5 gap-4">
+                  {/* Tarjeta Principal */}
+                  <div className={`lg:col-span-3 p-6 rounded-2xl border flex flex-col justify-between gap-5 ${ui.card}`}>
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <ServicioLogo
+                          servicio={cuentaPrincipal.servicio}
+                          imagenUrl={obtenerImagenServicio(cuentaPrincipal.servicio)}
+                          size={44}
+                        />
+                        <div>
+                          <p className={`text-xs ${ui.muted}`}>Suscripción principal</p>
+                          <h2 className="text-lg font-bold" style={{ fontFamily: 'var(--font-display)' }}>
+                            {cuentaPrincipal.servicio || 'Servicio'}
+                          </h2>
+                        </div>
+                      </div>
+                      <Pill dark={darkMode} tone={est.tone}>{etiquetaEstado}</Pill>
+                    </div>
+
+                    <div className="space-y-3">
+                      <div className="flex items-baseline gap-2">
+                        <span className="text-4xl sm:text-5xl font-extrabold tabular-nums tracking-tight" style={{ fontFamily: 'var(--font-display)' }}>
+                          {diasRest >= 0 ? diasRest : 0}
+                        </span>
+                        <span className={`text-base font-medium ${ui.muted}`}>
+                          {diasRest === 1 ? 'día restante' : diasRest < 0 ? `días (venció hace ${Math.abs(diasRest)}d)` : 'días restantes'}
+                        </span>
+                      </div>
+
+                      {/* Cadena de nodos minimalista (grises + nodo actual en #C4123D) */}
+                      <div className="flex items-center gap-1.5" aria-label="Progreso del ciclo">
+                        {[0, 1, 2, 3, 4].map((nodo) => {
+                          const esActual = nodo === progresoNodos
+                          const pasado = nodo < progresoNodos
+                          return (
+                            <div key={nodo} className="flex items-center flex-1 last:flex-none">
+                              <span
+                                className={`w-3 h-3 rounded-full shrink-0 transition ${
+                                  esActual
+                                    ? 'bg-[#C4123D] ring-4 ring-[#C4123D]/20'
+                                    : pasado
+                                      ? (darkMode ? 'bg-[#686868]' : 'bg-[#9E9D9B]')
+                                      : (darkMode ? 'bg-[#39393C]' : 'bg-[#E9E7E5]')
+                                }`}
+                              />
+                              {nodo < 4 && (
+                                <span className={`h-0.5 flex-1 mx-1 rounded-full ${darkMode ? 'bg-[#39393C]' : 'bg-[#E9E7E5]'}`} />
+                              )}
+                            </div>
+                          )
+                        })}
+                      </div>
+                      <p className={`text-xs ${ui.muted}`}>
+                        Perfil: <strong>{cuentaPrincipal.perfil_asignado || 'Estándar'}</strong> · Vence el {formatearFecha(cuentaPrincipal.fecha_vencimiento)}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setRenovarCta(cuentaPrincipal)}
+                        className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold text-white bg-[#C4123D] hover:opacity-90 transition"
+                      >
+                        <Receipt size={15} /> Renovar{precioRenov > 0 ? ` · $${precioRenov}` : ''}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setTab('cuentas')}
+                        className={ui.btnGhost}
+                      >
+                        <Eye size={15} /> Ver acceso
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Lista compacta "Tus cuentas" */}
+                  <div className={`lg:col-span-2 p-5 rounded-2xl border flex flex-col gap-3 ${ui.card}`}>
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="font-semibold text-sm">Tus cuentas</h3>
+                      <button type="button" onClick={() => setTab('cuentas')} className="text-xs font-semibold text-[#C4123D] hover:underline">
+                        Ver todas ({misCuentas.length})
+                      </button>
+                    </div>
+                    {otrasCuentas.length === 0 ? (
+                      <div className={`p-4 rounded-xl border text-xs ${ui.cardInner} ${ui.muted}`}>
+                        Tienes 1 cuenta activa. Puedes agregar más plataformas o combos abajo con descuento.
+                      </div>
+                    ) : (
+                      <div className={`divide-y ${ui.divide} max-h-60 overflow-y-auto pr-1`}>
+                        {otrasCuentas.map((c) => {
+                          const s = getSemaforoStatus(c.fecha_vencimiento)
+                          return (
+                            <div key={c.id} className="py-2.5 flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <ServicioLogo servicio={c.servicio} imagenUrl={obtenerImagenServicio(c.servicio)} size={32} />
+                                <div className="min-w-0">
+                                  <p className="text-sm font-semibold truncate">{c.servicio || 'Servicio'}</p>
+                                  <p className={`text-[11px] truncate ${ui.muted}`}>
+                                    {c.perfil_asignado || 'Perfil'} · {textoDias(s.dias)}
+                                  </p>
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setTab('cuentas')}
+                                className={`text-xs font-semibold px-2.5 py-1 rounded-lg border shrink-0 ${ui.cardInner}`}
+                              >
+                                Ver
+                              </button>
+                            </div>
+                          )
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </section>
+              )
+            })()}
+
+            {/* Apartado visible "Consultar códigos" (solo plataformas contratadas o generales) */}
+            {codigosVisibles.length > 0 && (
+              <section className={`p-5 sm:p-6 rounded-2xl border space-y-3 ${ui.card}`}>
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-lg font-semibold flex items-center gap-2">
+                      <KeyRound size={18} className="text-[#C4123D]" /> Consultar códigos
+                    </h2>
+                    <p className={`text-xs ${ui.muted}`}>
+                      Saca tu código de acceso o verificación tú mismo sin esperar a soporte.
+                    </p>
+                  </div>
+                  <Pill dark={darkMode} tone="info">{codigosVisibles.length} disponible(s)</Pill>
+                </div>
+                <div className="grid sm:grid-cols-2 gap-3">
+                  {codigosVisibles.map((tool) => (
+                    <div key={tool.id} className={`p-4 rounded-xl border flex flex-col justify-between gap-3 ${ui.cardInner}`}>
+                      <div className="flex items-start gap-3">
+                        <ServicioLogo servicio={tool.plataforma} size={36} />
+                        <div className="min-w-0">
+                          <p className="font-semibold text-sm">{tool.titulo}</p>
+                          {tool.instrucciones && (
+                            <p className={`text-xs mt-1 ${ui.muted}`}>{tool.instrucciones}</p>
+                          )}
+                        </div>
+                      </div>
+                      <a
+                        href={tool.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#C4123D] text-white text-xs font-semibold hover:opacity-90 transition w-full sm:w-auto self-start"
+                      >
+                        <ExternalLink size={14} /> Obtener código ({tool.plataforma})
+                      </a>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
 
             {/* KPIs */}
             <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -877,12 +1114,20 @@ export default function ClienteDashboard() {
                       </div>
                       <div className={`divide-y max-h-96 overflow-y-auto pr-1 ${ui.divide}`}>
                         {g.items.map((p) => (
-                          <div key={p.id} className="py-2.5 flex justify-between items-center gap-2 text-sm">
-                            <div className="min-w-0">
-                              <ServicioBadge servicio={p.nombre} dark={darkMode} />
-                              <p className={`text-[11px] mt-0.5 ${ui.muted}`}>{extraerDuracionTexto(p.nombre, p.descripcion)}</p>
+                          <div key={p.id} className="py-2.5 space-y-1 text-sm">
+                            <div className="flex justify-between items-center gap-2">
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <ServicioLogo servicio={p.nombre} imagenUrl={p.imagen_url} size={30} />
+                                <div className="min-w-0">
+                                  <ServicioBadge servicio={p.nombre} dark={darkMode} />
+                                  <p className={`text-[11px] mt-0.5 ${ui.muted}`}>{extraerDuracionTexto(p.nombre, p.descripcion)}</p>
+                                </div>
+                              </div>
+                              <PedirServicio item={p} uid={user?.uid} perfil={perfil} dark={darkMode} />
                             </div>
-                            <PedirServicio item={p} uid={user?.uid} perfil={perfil} dark={darkMode} />
+                            <p className={`text-[11px] pl-10 ${ui.muted}`}>
+                              {p.terminos_condiciones || TERMINOS_PLATAFORMA_DEFECTO}
+                            </p>
                           </div>
                         ))}
                       </div>
@@ -910,6 +1155,21 @@ export default function ClienteDashboard() {
               )}
             </section>
           </>
+        )}
+
+        {/* ═══════════════ TIENDA ═══════════════ */}
+        {tab === 'tienda' && (
+          <TiendaCliente
+            catalogo={catalogo}
+            saldo={saldoActual}
+            dark={darkMode}
+            onAbrirRecarga={(faltante) => abrirModalRecarga(faltante)}
+            onCompraExitosa={async (nuevoSaldo) => {
+              setPerfil((prev: any) => (prev ? { ...prev, saldo: nuevoSaldo } : prev))
+              if (user?.uid) await loadPerfil(user.uid)
+              setTab('pagos')
+            }}
+          />
         )}
 
         {/* ═══════════════ MIS CUENTAS ═══════════════ */}
@@ -976,13 +1236,19 @@ export default function ClienteDashboard() {
                   return (
                     <article key={c.id} className={`p-5 rounded-2xl border space-y-3 ${ui.card}`}>
                       <div className="flex items-start justify-between gap-3">
-                        <div className="space-y-1">
-                          <ServicioBadge servicio={c.servicio} dark={darkMode} />
-                          <p className={`text-xs ${ui.muted}`}>{textoDias(estado.dias)} · {formatearFecha(c.fecha_vencimiento)}</p>
-                          <BarraDias adquisicion={c.fecha_adquisicion} vencimiento={c.fecha_vencimiento} precio={c.precio_suscripcion} dark={darkMode} />
+                        <div className="flex items-start gap-3 min-w-0">
+                          <ServicioLogo servicio={c.servicio} imagenUrl={obtenerImagenServicio(c.servicio)} size={40} />
+                          <div className="space-y-1 min-w-0 flex-1">
+                            <ServicioBadge servicio={c.servicio} dark={darkMode} />
+                            <p className={`text-xs ${ui.muted}`}>{textoDias(estado.dias)} · {formatearFecha(c.fecha_vencimiento)}</p>
+                            <BarraDias adquisicion={c.fecha_adquisicion} vencimiento={c.fecha_vencimiento} precio={c.precio_suscripcion} dark={darkMode} />
+                          </div>
                         </div>
                         <Pill dark={darkMode} tone={estado.tone}>{etiqueta}</Pill>
                       </div>
+                      <p className={`text-[11px] px-3 py-1.5 rounded-lg border ${ui.cardInner} ${ui.muted}`}>
+                        <strong>Términos:</strong> {obtenerTerminosServicio(c.servicio)}
+                      </p>
 
                       <div className={`divide-y px-3.5 rounded-xl border ${ui.cardInner} ${ui.divide}`}>
                         {fila('Correo', c.correo_cuenta || '', `correo-${c.id}`)}
@@ -1291,6 +1557,77 @@ export default function ClienteDashboard() {
             </section>
           </>
         )}
+        {/* Footer / Pie de página con Redes Sociales, Soporte y Reporte de falla */}
+        <footer className={`mt-8 p-5 sm:p-6 rounded-2xl border flex flex-col md:flex-row items-start md:items-center justify-between gap-4 ${ui.card}`}>
+          <div className="space-y-1">
+            <p className="text-sm font-bold" style={{ fontFamily: 'var(--font-display)' }}>
+              Síguenos y revisa nuestras referencias
+            </p>
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              {cfgNegocio.redes_sociales?.facebook && (
+                <a
+                  href={cfgNegocio.redes_sociales.facebook}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition ${ui.cardInner} hover:border-[#C4123D]`}
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="M22 12a10 10 0 1 0-11.56 9.88v-6.99H7.9V12h2.54V9.8c0-2.51 1.49-3.89 3.78-3.89 1.09 0 2.24.2 2.24.2v2.46h-1.26c-1.24 0-1.63.77-1.63 1.56V12h2.77l-.44 2.89h-2.33v6.99A10 10 0 0 0 22 12Z" />
+                  </svg>
+                  Facebook
+                </a>
+              )}
+              {cfgNegocio.redes_sociales?.instagram && (
+                <a
+                  href={cfgNegocio.redes_sociales.instagram}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition ${ui.cardInner} hover:border-[#C4123D]`}
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
+                    <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+                    <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
+                  </svg>
+                  Instagram
+                </a>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {cfgNegocio.redes_sociales?.whatsapp && (
+              <a
+                href={cfgNegocio.redes_sociales.whatsapp.startsWith('http') ? cfgNegocio.redes_sociales.whatsapp : `https://wa.me/${cfgNegocio.redes_sociales.whatsapp.replace(/\D/g, '')}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={ui.btnGhost}
+              >
+                <MessageCircle size={15} /> Soporte WhatsApp
+              </a>
+            )}
+            {cfgNegocio.redes_sociales?.telegram && (
+              <a
+                href={cfgNegocio.redes_sociales.telegram}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={ui.btnGhost}
+              >
+                <Send size={15} /> Telegram
+              </a>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setTab('soporte')
+                if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' })
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-[#C4123D] text-white hover:opacity-90 transition"
+            >
+              <AlertTriangle size={14} /> Una cuenta falló
+            </button>
+          </div>
+        </footer>
       </div>
 
       {/* ═══════════════ MODAL: Mi perfil (nombre + ID único) ═══════════════ */}
@@ -1421,6 +1758,17 @@ export default function ClienteDashboard() {
           </div>
         </div>
       )}
+
+      <ModalRecarga
+        abierto={modalRecarga}
+        onCerrar={() => setModalRecarga(false)}
+        cfg={cfgNegocio}
+        dark={darkMode}
+        montoSugerido={montoSugeridoRecarga}
+        onEnviado={() => {
+          if (user?.uid) loadPerfil(user.uid)
+        }}
+      />
 
       <AsistenteBot onIrASoporte={() => setTab('soporte')} />
     </div>

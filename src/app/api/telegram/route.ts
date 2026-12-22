@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { sbAdmin } from '@/lib/supabaseAdmin'
 import { tg, mensaje, esc } from '@/lib/telegram'
 import {
-  aprobarSolicitud, rechazarSolicitud, pendientesPara, resumenHoy, buscarTexto,
+  aprobarSolicitud, rechazarSolicitud, pendientesPara, resumenHoy, buscarTexto, resolverRecargaTelegram,
 } from '@/lib/telegramLogic'
 
 export const runtime = 'nodejs'
@@ -28,9 +28,39 @@ async function manejar(update: any) {
 
     const [accion, idTxt] = String(cq.data || '').split(':')
     const id = Number(idTxt)
+    const quien = adm.email || adm.nombre || `Telegram ${chatId}`
+
+    if (id && (accion === 'aprobar_recarga' || accion === 'rechazar_recarga')) {
+      const esAprobar = accion === 'aprobar_recarga'
+      await tg('answerCallbackQuery', {
+        callback_query_id: cq.id,
+        text: esAprobar ? 'Aprobando recarga…' : 'Rechazando recarga…',
+      })
+      const r = await resolverRecargaTelegram(id, esAprobar ? 'aprobada' : 'rechazada', quien)
+      if (cq.message?.message_id) {
+        const editado = await tg('editMessageText', {
+          chat_id: chatId,
+          message_id: cq.message.message_id,
+          text: r.texto,
+          parse_mode: 'HTML',
+          reply_markup: { inline_keyboard: [] },
+        })
+        if (!editado.ok) {
+          await tg('editMessageReplyMarkup', {
+            chat_id: chatId,
+            message_id: cq.message.message_id,
+            reply_markup: { inline_keyboard: [] },
+          })
+          await mensaje(chatId, r.texto)
+        }
+      } else {
+        await mensaje(chatId, r.texto)
+      }
+      return
+    }
+
     if (!id || (accion !== 'ap' && accion !== 're')) { await tg('answerCallbackQuery', { callback_query_id: cq.id }); return }
 
-    const quien = adm.email || adm.nombre || `Telegram ${chatId}`
     await tg('answerCallbackQuery', { callback_query_id: cq.id, text: accion === 'ap' ? 'Aprobando…' : 'Rechazando…' })
     const r = accion === 'ap' ? await aprobarSolicitud(id, quien) : await rechazarSolicitud(id, quien)
     if (r.ok) {

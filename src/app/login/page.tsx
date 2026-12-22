@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { motion } from 'framer-motion'
 import { auth } from '@/lib/firebase'
 import {
   signInWithEmailAndPassword,
@@ -19,7 +18,7 @@ import { useTema } from '@/lib/useTema'
 import { obtenerConfigNegocioLocal } from '@/lib/configNegocio'
 import LogoNexo from '@/components/LogoNexo'
 import {
-  Mail, Lock, LogIn, UserPlus, Sun, Moon, Eye, EyeOff, AlertCircle, Loader2, CheckCircle2,
+  Mail, Lock, LogIn, UserPlus, Sun, Moon, Eye, EyeOff, AlertCircle, Loader2, CheckCircle2, ArrowRight,
 } from 'lucide-react'
 
 export default function LoginPage() {
@@ -47,6 +46,13 @@ export default function LoginPage() {
     window.addEventListener('nexo-config-actualizada', sync)
     return () => window.removeEventListener('nexo-config-actualizada', sync)
   }, [])
+
+  const alternarModo = () => {
+    setIsRegister((v) => !v)
+    setAceptaLegal(false)
+    setErrorMsg('')
+    setInfoMsg('')
+  }
 
   const handleRecuperar = async () => {
     setErrorMsg('')
@@ -92,11 +98,9 @@ export default function LoginPage() {
       await setPersistence(auth, recordarme ? browserLocalPersistence : browserSessionPersistence)
 
       if (isRegister) {
-        // 1. Crear el usuario en Firebase Authentication
         const userCredential = await createUserWithEmailAndPassword(auth, correo, password)
         const user = userCredential.user
 
-        // 2. Mapear el perfil en la tabla 'profiles' de Supabase
         const { error: profileError } = await supabase
           .from('profiles')
           .insert([{ id: user.uid, correo: user.email, rol: 'cliente' }])
@@ -107,11 +111,9 @@ export default function LoginPage() {
 
         router.push('/cliente/dashboard')
       } else {
-        // 1. Autenticar con Firebase Auth
         const userCredential = await signInWithEmailAndPassword(auth, correo, password)
         const user = userCredential.user
 
-        // 2. Obtener el rol del usuario desde la tabla 'profiles' de Supabase
         const { data: profile, error: fetchError } = await supabase
           .from('profiles')
           .select('rol')
@@ -163,7 +165,7 @@ export default function LoginPage() {
   return (
     <div className="min-h-screen flex flex-col justify-center items-center p-4 bg-[var(--bg-main)] text-[var(--text-primary)] transition-colors duration-200">
       {/* Barra superior minimalista */}
-      <div className="w-full max-w-md flex items-center justify-between mb-6">
+      <div className="w-full max-w-4xl flex items-center justify-between mb-5">
         <Link href="/" className="text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition">
           ← Volver a la tienda
         </Link>
@@ -177,168 +179,213 @@ export default function LoginPage() {
         </button>
       </div>
 
-      {/* Tarjeta principal minimalista */}
-      <motion.div
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.28, ease: 'easeOut' }}
-        className="w-full max-w-md p-8 rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-card)]"
-      >
-        {/* Logotipo N arriba */}
-        <div className="flex flex-col items-center mb-7 text-center">
-          <LogoNexo size={52} logoUrl={marca.logo} nombre={marca.nombre} className="mb-4" />
-          <h1 className="text-2xl font-extrabold tracking-tight" style={{ fontFamily: 'var(--font-display)' }}>
-            {isRegister ? 'Crea tu cuenta' : '¡Bienvenido de vuelta!'}
-          </h1>
-          <p className="text-sm mt-1.5 text-[var(--text-secondary)]">
-            {isRegister ? `Regístrate en ${marca.nombre} para gestionar tus accesos` : `Ingresa a tu cuenta de ${marca.nombre}`}
-          </p>
+      {/* Tarjeta dividida con panel diagonal animado */}
+      <div className="relative w-full max-w-4xl rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-card)] shadow-sm overflow-hidden md:min-h-[540px]">
+        {/* Encabezado compacto móvil (<768px) */}
+        <div className="md:hidden bg-[#C4123D] text-white px-6 py-6 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+              <LogoNexo size={30} logoUrl={marca.logo} nombre={marca.nombre} />
+            </div>
+            <div>
+              <h2 className="text-lg font-extrabold leading-tight" style={{ fontFamily: 'var(--font-display)' }}>
+                {isRegister ? `¡Únete a ${marca.nombre}!` : '¡Bienvenido de vuelta!'}
+              </h2>
+              <p className="text-xs text-white/85">
+                {isRegister ? 'Crea tu cuenta en segundos' : 'Accede a tus plataformas y renovaciones'}
+              </p>
+            </div>
+          </div>
         </div>
 
-        {/* Mensajes */}
-        {errorMsg && (
-          <div role="alert" className="mb-5 p-3 rounded-xl border border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-300 text-xs flex items-start gap-2">
-            <AlertCircle size={15} className="shrink-0 mt-0.5" />
-            <span>{errorMsg}</span>
-          </div>
-        )}
-
-        {infoMsg && (
-          <div role="status" className="mb-5 p-3 rounded-xl border border-[#21865B]/30 bg-[#21865B]/10 text-[#21865B] text-xs flex items-start gap-2">
-            <CheckCircle2 size={15} className="shrink-0 mt-0.5" />
-            <span>{infoMsg}</span>
-          </div>
-        )}
-
-        {/* Formulario */}
-        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-          <div>
-            <label htmlFor="email" className="block text-xs font-semibold mb-1.5 text-[var(--text-secondary)]">
-              Correo electrónico
-            </label>
-            <div className="relative">
-              <Mail size={17} className={iconClass} />
-              <input
-                id="email"
-                type="email"
-                required
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="tu_correo@gmail.com"
-                className={`${inputClass} pr-4`}
-              />
-            </div>
-          </div>
-
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <label htmlFor="password" className="block text-xs font-semibold text-[var(--text-secondary)]">
-                Contraseña
-              </label>
-              {!isRegister && (
-                <button
-                  type="button"
-                  onClick={handleRecuperar}
-                  className="text-xs font-medium text-[var(--accent-primary)] hover:underline"
-                >
-                  ¿Olvidaste tu contraseña?
-                </button>
-              )}
-            </div>
-            <div className="relative">
-              <Lock size={17} className={iconClass} />
-              <input
-                id="password"
-                type={showPassword ? 'text' : 'password'}
-                required
-                autoComplete={isRegister ? 'new-password' : 'current-password'}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className={`${inputClass} pr-11`}
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-md text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition"
-              >
-                {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
-              </button>
-            </div>
-            {isRegister && (
-              <p className="text-[11px] mt-1.5 text-[var(--text-secondary)]">Mínimo 6 caracteres.</p>
-            )}
-          </div>
-
-          {/* Recordarme */}
-          <label className="flex items-center gap-2 text-xs text-[var(--text-secondary)] cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={recordarme}
-              onChange={(e) => setRecordarme(e.target.checked)}
-              className="h-4 w-4 rounded accent-[var(--accent-primary)]"
-            />
-            Recordarme en este dispositivo
-          </label>
-
-          {/* Casilla legal desmarcada por defecto en modo registro */}
-          {isRegister && (
-            <label className="flex items-start gap-2.5 text-xs text-[var(--text-secondary)] cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={aceptaLegal}
-                onChange={(e) => setAceptaLegal(e.target.checked)}
-                className="h-4 w-4 mt-0.5 rounded accent-[var(--accent-primary)] shrink-0"
-              />
-              <span>
-                Acepto los{' '}
-                <Link href="/terminos" target="_blank" className="text-[var(--accent-primary)] font-medium underline">
-                  Términos y Condiciones
-                </Link>{' '}
-                y la{' '}
-                <Link href="/privacidad" target="_blank" className="text-[var(--accent-primary)] font-medium underline">
-                  Política de Privacidad
-                </Link>.
+        {/* Contenedor del formulario (en escritorio se desliza de izquierda a derecha) */}
+        <div
+          className={`w-full md:w-1/2 p-6 sm:p-10 flex flex-col justify-center transition-transform duration-500 ease-in-out ${
+            isRegister ? 'md:translate-x-full' : 'md:translate-x-0'
+          }`}
+        >
+          <div className="mb-6">
+            <div className="hidden md:flex items-center gap-2.5 mb-3">
+              <LogoNexo size={32} logoUrl={marca.logo} nombre={marca.nombre} />
+              <span className="text-sm font-bold text-[var(--text-secondary)]" style={{ fontFamily: 'var(--font-display)' }}>
+                {marca.nombre}
               </span>
-            </label>
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight" style={{ fontFamily: 'var(--font-display)' }}>
+              {isRegister ? 'Crear cuenta' : 'Iniciar sesión'}
+            </h1>
+            <p className="text-xs sm:text-sm mt-1 text-[var(--text-secondary)]">
+              {isRegister ? 'Regístrate para gestionar tus cuentas y renovaciones' : 'Ingresa tus credenciales para continuar'}
+            </p>
+          </div>
+
+          {errorMsg && (
+            <div role="alert" className="mb-4 p-3 rounded-xl border border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-300 text-xs flex items-start gap-2">
+              <AlertCircle size={15} className="shrink-0 mt-0.5" />
+              <span>{errorMsg}</span>
+            </div>
           )}
 
-          {/* Botón tipo píldora en #C4123D */}
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full py-3.5 px-6 bg-[var(--accent-primary)] hover:opacity-90 text-white text-sm font-semibold rounded-full flex items-center justify-center gap-2 transition active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed mt-2"
-          >
-            {loading ? (
-              <><Loader2 size={18} className="animate-spin" /> Cargando...</>
-            ) : isRegister ? (
-              <><UserPlus size={18} /> Crear cuenta</>
-            ) : (
-              <><LogIn size={18} /> Iniciar sesión</>
-            )}
-          </button>
-        </form>
+          {infoMsg && (
+            <div role="status" className="mb-4 p-3 rounded-xl border border-[#21865B]/30 bg-[#21865B]/10 text-[#21865B] text-xs flex items-start gap-2">
+              <CheckCircle2 size={15} className="shrink-0 mt-0.5" />
+              <span>{infoMsg}</span>
+            </div>
+          )}
 
-        {/* Toggle Login / Registro */}
-        <div className="mt-6 pt-5 border-t border-[var(--border-subtle)] text-center">
-          <button
-            type="button"
-            onClick={() => {
-              setIsRegister(!isRegister)
-              setAceptaLegal(false)
-              setErrorMsg('')
-              setInfoMsg('')
-            }}
-            className="text-xs font-semibold text-[var(--accent-primary)] hover:underline"
-          >
-            {isRegister
-              ? '¿Ya tienes una cuenta? Inicia sesión'
-              : '¿Eres cliente nuevo? Crea tu cuenta'}
-          </button>
+          <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+            <div>
+              <label htmlFor="email" className="block text-xs font-semibold mb-1.5 text-[var(--text-secondary)]">
+                Correo electrónico
+              </label>
+              <div className="relative">
+                <Mail size={17} className={iconClass} />
+                <input
+                  id="email"
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="tu_correo@gmail.com"
+                  className={`${inputClass} pr-4`}
+                />
+              </div>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label htmlFor="password" className="block text-xs font-semibold text-[var(--text-secondary)]">
+                  Contraseña
+                </label>
+                {!isRegister && (
+                  <button
+                    type="button"
+                    onClick={handleRecuperar}
+                    className="text-xs font-medium text-[#C4123D] hover:underline"
+                  >
+                    ¿Olvidaste tu contraseña?
+                  </button>
+                )}
+              </div>
+              <div className="relative">
+                <Lock size={17} className={iconClass} />
+                <input
+                  id="password"
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  autoComplete={isRegister ? 'new-password' : 'current-password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className={`${inputClass} pr-11`}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-md text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition"
+                >
+                  {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                </button>
+              </div>
+              {isRegister && (
+                <p className="text-[11px] mt-1.5 text-[var(--text-secondary)]">Mínimo 6 caracteres.</p>
+              )}
+            </div>
+
+            <label className="flex items-center gap-2 text-xs text-[var(--text-secondary)] cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={recordarme}
+                onChange={(e) => setRecordarme(e.target.checked)}
+                className="h-4 w-4 rounded accent-[#C4123D]"
+              />
+              Recordarme en este dispositivo
+            </label>
+
+            {isRegister && (
+              <label className="flex items-start gap-2.5 text-xs text-[var(--text-secondary)] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={aceptaLegal}
+                  onChange={(e) => setAceptaLegal(e.target.checked)}
+                  className="h-4 w-4 mt-0.5 rounded accent-[#C4123D] shrink-0"
+                />
+                <span>
+                  Acepto los{' '}
+                  <Link href="/terminos" target="_blank" className="text-[#C4123D] font-medium underline">
+                    Términos y Condiciones
+                  </Link>{' '}
+                  y la{' '}
+                  <Link href="/privacidad" target="_blank" className="text-[#C4123D] font-medium underline">
+                    Política de Privacidad
+                  </Link>.
+                </span>
+              </label>
+            )}
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full py-3.5 px-6 bg-[#C4123D] hover:opacity-90 text-white text-sm font-semibold rounded-full flex items-center justify-center gap-2 transition active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed mt-2"
+            >
+              {loading ? (
+                <><Loader2 size={18} className="animate-spin" /> Cargando...</>
+              ) : isRegister ? (
+                <><UserPlus size={18} /> Registrarse</>
+              ) : (
+                <><LogIn size={18} /> Iniciar sesión</>
+              )}
+            </button>
+          </form>
+
+          {/* Toggle en móvil */}
+          <div className="mt-6 pt-5 border-t border-[var(--border-subtle)] text-center md:hidden">
+            <button
+              type="button"
+              onClick={alternarModo}
+              className="text-xs font-semibold text-[#C4123D] hover:underline"
+            >
+              {isRegister ? '¿Ya tienes una cuenta? Inicia sesión' : '¿Eres cliente nuevo? Regístrate aquí'}
+            </button>
+          </div>
         </div>
-      </motion.div>
+
+        {/* Panel diagonal animado en escritorio (>=768px) */}
+        <div
+          style={{
+            clipPath: isRegister
+              ? 'polygon(0 0, 92% 0, 100% 100%, 0 100%)'
+              : 'polygon(8% 0, 100% 0, 100% 100%, 0 100%)',
+          }}
+          className={`hidden md:flex flex-col justify-center items-center text-center p-10 text-white bg-[#C4123D] absolute top-0 left-0 w-1/2 h-full z-10 transition-all duration-500 ease-in-out ${
+            isRegister ? 'translate-x-0' : 'translate-x-full'
+          }`}
+        >
+          <div className="max-w-xs space-y-5">
+            <div className="w-14 h-14 mx-auto rounded-2xl bg-white/15 flex items-center justify-center">
+              <LogoNexo size={40} logoUrl={marca.logo} nombre={marca.nombre} />
+            </div>
+            <h2 className="text-3xl font-extrabold leading-tight" style={{ fontFamily: 'var(--font-display)' }}>
+              {isRegister ? `¡Únete a ${marca.nombre}!` : '¡Bienvenido de vuelta!'}
+            </h2>
+            <p className="text-sm text-white/90 leading-relaxed">
+              {isRegister
+                ? 'Administra tus suscripciones, consulta tus accesos en 1 clic y renueva sin complicaciones.'
+                : '¿Aún no tienes cuenta? Regístrate en segundos para recibir tus accesos y beneficios por lealtad.'}
+            </p>
+            <button
+              type="button"
+              onClick={alternarModo}
+              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full border-2 border-white text-white text-sm font-semibold hover:bg-white hover:text-[#C4123D] transition"
+            >
+              {isRegister ? 'Iniciar sesión' : 'Registrarse'}
+              <ArrowRight size={16} />
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
   )
 }

@@ -91,3 +91,17 @@ create policy "canjes_lealtad_write_admin"
 -- Preferencia de avisos Push en el perfil del cliente
 alter table public.profiles
   add column if not exists avisos_activos boolean not null default true;
+
+-- Herramientas de consulta de códigos y redes sociales en configuracion_negocio
+alter table public.configuracion_negocio
+  add column if not exists codigos_plataformas jsonb not null default '[]'::jsonb;
+
+alter table public.configuracion_negocio
+  add column if not exists redes_sociales jsonb not null default '{"facebook":"https://facebook.com","instagram":"https://instagram.com","whatsapp":"","telegram":""}'::jsonb;
+
+-- Términos y condiciones e imagen opcional por plataforma en el catálogo
+alter table public.servicios_catalogo
+  add column if not exists terminos_condiciones text default 'Garantía de 30 días · 1 dispositivo por perfil · Sujeto a cambios';
+
+alter table public.servicios_catalogo
+  add column if not exists imagen_url text;

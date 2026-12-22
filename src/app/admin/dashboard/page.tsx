@@ -27,6 +27,8 @@ import ClienteMovil, { MadreMovil } from '@/components/admin/TarjetasMovil'
 import MoverClientes from '@/components/admin/MoverClientes'
 import NotificarCambioCuenta from '@/components/admin/NotificarCambioCuenta'
 import ServicioBadge from '@/components/ServicioBadge'
+import ServicioLogo from '@/components/ServicioLogo'
+import { TERMINOS_PLATAFORMA_DEFECTO } from '@/lib/configNegocio'
 import { toast as sonnerToast } from 'sonner'
 import { useTema } from '@/lib/useTema'
 import { useDeshacer, estaPendiente } from '@/lib/deshacer'
@@ -461,16 +463,29 @@ export default function AdminDashboard() {
         nombre: (formData.nombre || formData.servicio || 'Servicio').trim(),
         categoria: formData.categoria || 'perfil',
         precio: precioNum,
-        descripcion: formData.descripcion || ''
+        descripcion: formData.descripcion || '',
+        terminos_condiciones: (formData.terminos_condiciones || '').trim() || TERMINOS_PLATAFORMA_DEFECTO,
+        imagen_url: (formData.imagen_url || '').trim() || null,
       }
 
-      if (editingItem?.id) {
-        ejecutar = async () => supabase.from('servicios_catalogo').update(payload).eq('id', editingItem.id)
-      } else {
-        // El panel de cliente filtra por activo = true
+      const guardarCatalogoConFallback = async () => {
+        if (editingItem?.id) {
+          const r = await supabase.from('servicios_catalogo').update(payload).eq('id', editingItem.id)
+          if (r.error && /column|schema cache/i.test(r.error.message || '')) {
+            const { terminos_condiciones: _t, imagen_url: _i, ...basico } = payload
+            return supabase.from('servicios_catalogo').update(basico).eq('id', editingItem.id)
+          }
+          return r
+        }
         payload.activo = true
-        ejecutar = async () => supabase.from('servicios_catalogo').insert([payload])
+        const r = await supabase.from('servicios_catalogo').insert([payload])
+        if (r.error && /column|schema cache/i.test(r.error.message || '')) {
+          const { terminos_condiciones: _t, imagen_url: _i, ...basico } = payload
+          return supabase.from('servicios_catalogo').insert([basico])
+        }
+        return r
       }
+      ejecutar = guardarCatalogoConFallback
     }
 
     if (!ejecutar) return
@@ -1496,13 +1511,19 @@ export default function AdminDashboard() {
               <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
                 {preciosVisibles.map((s) => (
                   <div key={s.id} className={`p-4 border rounded-xl flex justify-between items-start gap-3 ${ui.cardInner}`}>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-semibold text-sm">{s.nombre || s.servicio}</span>
-                        <Pill dark={darkMode} tone="info">{s.categoria || 'General'}</Pill>
+                    <div className="min-w-0 flex gap-3">
+                      <ServicioLogo servicio={s.nombre || s.servicio} imagenUrl={s.imagen_url} size={40} />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-semibold text-sm">{s.nombre || s.servicio}</span>
+                          <Pill dark={darkMode} tone="info">{s.categoria || 'General'}</Pill>
+                        </div>
+                        <p className={`text-xs mt-1 ${ui.muted}`}>{s.descripcion}</p>
+                        <p className={`text-[11px] mt-1 ${ui.muted}`}>
+                          <strong>Términos:</strong> {s.terminos_condiciones || TERMINOS_PLATAFORMA_DEFECTO}
+                        </p>
+                        <p className={`text-lg font-bold mt-2 ${darkMode ? 'text-indigo-300' : 'text-indigo-700'}`}>${s.precio} MXN</p>
                       </div>
-                      <p className={`text-xs mt-1 ${ui.muted}`}>{s.descripcion}</p>
-                      <p className={`text-lg font-bold mt-2 ${darkMode ? 'text-indigo-300' : 'text-indigo-700'}`}>${s.precio} MXN</p>
                     </div>
                     <div className="flex flex-col gap-1 shrink-0">
                       <button onClick={() => { setEditingItem(s); setFormData(s); setIsModalOpen(true); }} className={ui.iconBtn} title="Editar" aria-label="Editar">
@@ -1792,7 +1813,25 @@ export default function AdminDashboard() {
                       <input type="number" min="0" step="0.01" placeholder="Precio Público MXN" value={formData.precio || ''} onChange={(e) => setFormData({...formData, precio: parseFloat(e.target.value)})} className={ui.input} />
                     </Field>
                     <Field dark={darkMode} label="Descripción">
-                      <textarea rows={3} placeholder="Descripción" value={formData.descripcion || ''} onChange={(e) => setFormData({...formData, descripcion: e.target.value})} className={ui.input} />
+                      <textarea rows={2} placeholder="Descripción" value={formData.descripcion || ''} onChange={(e) => setFormData({...formData, descripcion: e.target.value})} className={ui.input} />
+                    </Field>
+                    <Field dark={darkMode} label="Términos y condiciones de la plataforma">
+                      <textarea
+                        rows={2}
+                        placeholder={TERMINOS_PLATAFORMA_DEFECTO}
+                        value={formData.terminos_condiciones ?? TERMINOS_PLATAFORMA_DEFECTO}
+                        onChange={(e) => setFormData({...formData, terminos_condiciones: e.target.value})}
+                        className={ui.input}
+                      />
+                    </Field>
+                    <Field dark={darkMode} label="URL de foto / logo personalizado (opcional)">
+                      <input
+                        type="url"
+                        placeholder="https://... (si se deja vacío usa el logo oficial)"
+                        value={formData.imagen_url || ''}
+                        onChange={(e) => setFormData({...formData, imagen_url: e.target.value})}
+                        className={ui.input}
+                      />
                     </Field>
                   </>
                 )}
