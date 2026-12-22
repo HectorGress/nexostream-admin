@@ -21,6 +21,7 @@ import {
   type EstiloFondo,
 } from '@/lib/configNegocio'
 import { PLANTILLAS_DEFECTO, aplicarPlantilla, type TipoPlantilla } from '@/lib/mensajeCliente'
+import CodigosAdmin from '@/components/admin/CodigosAdmin'
 
 const COLORES_PRESET = [
   { nombre: 'Nexo Carmesí', hex: '#C4123D' },
@@ -55,10 +56,12 @@ const SQL_TABLA = `create table if not exists public.configuracion_negocio (
   plantillas jsonb not null default '{}'::jsonb,
   descuentos_plataformas jsonb not null default '{"rango_1_2":5,"rango_3_4":10,"rango_5_mas":15}'::jsonb,
   beneficios_lealtad jsonb not null default '[{"meses":3,"nombre":"Bronce (3 meses)","beneficio":"1 cuenta gratis","uso_unico":true,"activo":true},{"meses":6,"nombre":"Plata (6 meses)","beneficio":"Reembolso del 50% en cualquier compra (uso único)","uso_unico":true,"activo":true},{"meses":9,"nombre":"Oro (9 meses)","beneficio":"100% de reembolso + 1 cuenta gratis","uso_unico":true,"activo":true}]'::jsonb,
+  codigos_plataformas jsonb not null default '[]'::jsonb,
   updated_at timestamptz not null default now()
 );
 alter table public.configuracion_negocio add column if not exists descuentos_plataformas jsonb not null default '{"rango_1_2":5,"rango_3_4":10,"rango_5_mas":15}'::jsonb;
 alter table public.configuracion_negocio add column if not exists beneficios_lealtad jsonb not null default '[{"meses":3,"nombre":"Bronce (3 meses)","beneficio":"1 cuenta gratis","uso_unico":true,"activo":true},{"meses":6,"nombre":"Plata (6 meses)","beneficio":"Reembolso del 50% en cualquier compra (uso único)","uso_unico":true,"activo":true},{"meses":9,"nombre":"Oro (9 meses)","beneficio":"100% de reembolso + 1 cuenta gratis","uso_unico":true,"activo":true}]'::jsonb;
+alter table public.configuracion_negocio add column if not exists codigos_plataformas jsonb not null default '[]'::jsonb;
 alter table public.configuracion_negocio enable row level security;
 create policy "configuracion_negocio_select_public" on public.configuracion_negocio for select using (true);
 insert into public.configuracion_negocio (id) values (1) on conflict (id) do nothing;`
@@ -777,6 +780,9 @@ export default function ConfiguracionAdminPage() {
           </div>
         </section>
       </form>
+
+      {/* Módulo de Códigos por Plataforma (también disponible en /admin/centro) */}
+      <CodigosAdmin dark={dark} />
     </div>
   )
 }

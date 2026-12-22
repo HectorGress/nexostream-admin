@@ -410,7 +410,15 @@ export default function AdminDashboard() {
 
       ejecutar = async () => {
         if (editingItem?.id) {
-          return supabase.from('cuentas_clientes').update(payload).eq('id', editingItem.id)
+          const r = await supabase.from('cuentas_clientes').update(payload).eq('id', editingItem.id)
+          if (!r.error && payload.cuenta_madre_id && payload.cuenta_madre_id !== editingItem.cuenta_madre_id && editingItem.usuario_id) {
+            notificarUsuario(
+              editingItem.usuario_id,
+              `Actualización de acceso · ${servicio}`,
+              `Tus datos de acceso fueron actualizados en Mis cuentas (nueva cuenta: ${correoCta}). Tu vencimiento sigue intacto.`
+            )
+          }
+          return r
         }
         const r = await supabase.from('cuentas_clientes').insert([payload]).select('id').single()
         nuevoCliente.id = r.data?.id ?? null
@@ -1640,24 +1648,29 @@ export default function AdminDashboard() {
                         onChange={(e) => {
                           const idSel = e.target.value
                           const madre = cuentasMadre.find(m => String(m.id) === idSel)
-                          setFormData((prev: any) => ({
-                            ...prev,
-                            cuenta_madre_id: idSel ? Number(idSel) : null,
-                            // Solo rellena lo que esté vacío
-                            ...(madre ? {
+                          const cambioMadre = Boolean(madre && String(madre.id) !== String(formData.cuenta_madre_id ?? ''))
+                          setFormData((prev: any) => {
+                            if (!madre) return { ...prev, cuenta_madre_id: null }
+                            const usadosDestino = cuentasClientes
+                              .filter((c) => c.cuenta_madre_id === madre.id && c.id !== editingItem?.id)
+                              .map((c) => c.perfil_asignado || '')
+                            const perfilActual = (prev.perfil_asignado || '').trim()
+                            const choca = perfilActual && usadosDestino.some((u: string) => u.trim().toLowerCase() === perfilActual.toLowerCase())
+                            return {
+                              ...prev,
+                              cuenta_madre_id: Number(idSel),
                               servicio: prev.servicio || madre.servicio || '',
-                              correo_cuenta: prev.correo_cuenta || madre.correo || '',
-                              contrasena_cuenta: prev.contrasena_cuenta || madre.contrasena || '',
-                              ...(editingItem?.id ? {} : {
-                                perfil_asignado: prev.perfil_asignado || siguientePerfilLibre(
-                                  cuentasClientes
-                                    .filter((c) => c.cuenta_madre_id === madre.id)
-                                    .map((c) => c.perfil_asignado || '')
-                                ),
-                                pin_perfil: prev.pin_perfil || generarPin(),
-                              }),
-                            } : {})
-                          }))
+                              // Si se migra a una nueva cuenta madre, actualiza correo y contraseña automáticamente manteniendo la fecha de vencimiento intacta
+                              correo_cuenta: cambioMadre ? (madre.correo || '') : (prev.correo_cuenta || madre.correo || ''),
+                              contrasena_cuenta: cambioMadre ? (madre.contrasena || '') : (prev.contrasena_cuenta || madre.contrasena || ''),
+                              ...(editingItem?.id
+                                ? (cambioMadre && (!perfilActual || choca) ? { perfil_asignado: siguientePerfilLibre(usadosDestino) } : {})
+                                : {
+                                    perfil_asignado: prev.perfil_asignado || siguientePerfilLibre(usadosDestino),
+                                    pin_perfil: prev.pin_perfil || generarPin(),
+                                  }),
+                            }
+                          })
                         }}
                         className={ui.input}
                       >

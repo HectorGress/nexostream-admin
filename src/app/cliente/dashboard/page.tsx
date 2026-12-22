@@ -149,7 +149,7 @@ export default function ClienteDashboard() {
     window.addEventListener('nexo-config-actualizada', syncCfg)
     return () => window.removeEventListener('nexo-config-actualizada', syncCfg)
   }, [])
-  const [tab, setTab] = useState<'inicio' | 'tienda' | 'cuentas' | 'pagos' | 'soporte'>('inicio')
+  const [tab, setTab] = useState<'inicio' | 'tienda' | 'cuentas' | 'codigos' | 'pagos' | 'soporte'>('inicio')
   const [modalRecarga, setModalRecarga] = useState(false)
   const [montoSugeridoRecarga, setMontoSugeridoRecarga] = useState<number | undefined>(undefined)
 
@@ -670,6 +670,7 @@ export default function ClienteDashboard() {
     { id: 'inicio', name: 'Inicio', icon: Home, count: null as number | null },
     { id: 'tienda', name: 'Tienda', icon: ShoppingBag, count: null as number | null },
     { id: 'cuentas', name: 'Mis cuentas', icon: Tv, count: misCuentas.length },
+    { id: 'codigos', name: 'Códigos', icon: KeyRound, count: codigosVisibles.length },
     { id: 'pagos', name: 'Mis pagos', icon: Receipt, count: null as number | null },
     { id: 'soporte', name: 'Soporte', icon: LifeBuoy, count: null as number | null },
   ] as const
@@ -1397,10 +1398,85 @@ export default function ClienteDashboard() {
                         <button type="button" onClick={() => reportarProblema(c, 'codigo')} className={ui.btnGhost}>
                           <KeyRound size={15} /> Pedir código / PIN
                         </button>
+                        {(() => {
+                          const sc = String(c.servicio || '').toLowerCase()
+                          const cs = claveServicio(sc)
+                          const toolMatch = codigosVisibles.find((t) => {
+                            if (t.general) return false
+                            const pt = (t.plataforma || '').toLowerCase()
+                            return sc.includes(pt) || pt.includes(sc) || (cs && claveServicio(pt) === cs)
+                          })
+                          if (!toolMatch) return null
+                          return (
+                            <a
+                              href={toolMatch.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#C4123D] text-white text-xs font-semibold hover:opacity-90 transition"
+                            >
+                              <ExternalLink size={14} /> Consultar código
+                            </a>
+                          )
+                        })()}
                       </div>
                     </article>
                   )
                 })}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* ═══════════════ CÓDIGOS ═══════════════ */}
+        {tab === 'codigos' && (
+          <section className={`p-5 sm:p-6 rounded-2xl border space-y-4 ${ui.card}`}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-lg font-semibold flex items-center gap-2">
+                  <KeyRound size={18} className="text-[#C4123D]" /> Consultar códigos de acceso
+                </h2>
+                <p className={`text-xs ${ui.muted}`}>
+                  Enlaces oficiales configurados para tus plataformas activas (o herramientas generales) para sacar tu código sin esperar a soporte.
+                </p>
+              </div>
+              <Pill dark={darkMode} tone={codigosVisibles.length > 0 ? 'info' : 'neutral'}>
+                {codigosVisibles.length} disponible(s)
+              </Pill>
+            </div>
+
+            {codigosVisibles.length === 0 ? (
+              <EmptyState
+                dark={darkMode}
+                icon={KeyRound}
+                title="No hay enlaces de códigos activos para tus plataformas"
+                text="Si necesitas un código o PIN para iniciar sesión, puedes solicitarlo en la pestaña Soporte."
+              />
+            ) : (
+              <div className="grid sm:grid-cols-2 gap-3">
+                {codigosVisibles.map((tool) => (
+                  <div key={tool.id} className={`p-4 rounded-xl border flex flex-col justify-between gap-3 ${ui.cardInner}`}>
+                    <div className="flex items-start gap-3">
+                      <ServicioLogo servicio={tool.plataforma} size={38} />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <p className="font-semibold text-sm">{tool.titulo}</p>
+                          {tool.general && <Pill dark={darkMode} tone="neutral">General</Pill>}
+                        </div>
+                        {tool.instrucciones && (
+                          <p className={`text-xs mt-1 ${ui.muted}`}>{tool.instrucciones}</p>
+                        )}
+                      </div>
+                    </div>
+                    <a
+                      href={tool.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#C4123D] text-white text-xs font-semibold hover:opacity-90 transition w-full sm:w-auto self-start"
+                    >
+                      <ExternalLink size={14} /> Abrir consulta ({tool.plataforma})
+                    </a>
+                  </div>
+                ))}
               </div>
             )}
           </section>
@@ -1413,6 +1489,43 @@ export default function ClienteDashboard() {
 
         {tab === 'soporte' && (
           <>
+            {codigosVisibles.length > 0 && (
+              <section className={`p-5 sm:p-6 rounded-2xl border space-y-3 ${ui.card}`}>
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-base font-semibold flex items-center gap-2">
+                      <KeyRound size={17} className="text-[#C4123D]" /> ¿Necesitas un código de acceso?
+                    </h2>
+                    <p className={`text-xs ${ui.muted}`}>
+                      Antes de abrir un ticket, puedes consultar tu código al instante aquí:
+                    </p>
+                  </div>
+                  <Pill dark={darkMode} tone="info">{codigosVisibles.length} disponible(s)</Pill>
+                </div>
+                <div className="grid sm:grid-cols-2 gap-3">
+                  {codigosVisibles.map((tool) => (
+                    <div key={`sop-${tool.id}`} className={`p-3.5 rounded-xl border flex items-center justify-between gap-3 ${ui.cardInner}`}>
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <ServicioLogo servicio={tool.plataforma} size={32} />
+                        <div className="min-w-0">
+                          <p className="font-semibold text-xs sm:text-sm truncate">{tool.titulo}</p>
+                          <p className={`text-[11px] truncate ${ui.muted}`}>{tool.plataforma}</p>
+                        </div>
+                      </div>
+                      <a
+                        href={tool.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#C4123D] text-white text-xs font-semibold hover:opacity-90 transition shrink-0"
+                      >
+                        <ExternalLink size={13} /> Abrir
+                      </a>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
             <GuiaSoporte dark={darkMode} />
 
             {/* Formulario Completo de Reportes */}
