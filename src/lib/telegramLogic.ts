@@ -55,11 +55,11 @@ export async function pendientesPara(chatId: number) {
   for (const s of data) await enviarSolicitud(chatId, s)
 }
 
-async function avisarCliente(uid: string, titulo: string, cuerpo: string) {
+export async function avisarCliente(uid: string, titulo: string, cuerpo: string, url = '/cliente/dashboard') {
   try {
     configurarWebPush()
     const { data: subs } = await sbAdmin().from('push_suscripciones').select('*').eq('usuario_id', uid)
-    await enviarA(subs || [], { title: titulo, body: cuerpo, url: '/cliente/dashboard' })
+    await enviarA(subs || [], { title: titulo, body: cuerpo, url })
   } catch (e) {
     console.error('Aviso al cliente:', e)
   }
