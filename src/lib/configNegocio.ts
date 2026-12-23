@@ -23,6 +23,8 @@ export type HerramientaCodigo = {
   titulo: string
   url: string
   instrucciones: string
+  usuario_acceso?: string
+  clave_acceso?: string
   general: boolean
   activo: boolean
 }
@@ -154,6 +156,8 @@ export function normalizarConfigNegocio(raw: any): ConfigNegocio {
     titulo: String(c?.titulo || `Consultar código ${c?.plataforma || ''}`).trim(),
     url: String(c?.url || '').trim(),
     instrucciones: String(c?.instrucciones || '').trim(),
+    usuario_acceso: String(c?.usuario_acceso || '').trim(),
+    clave_acceso: String(c?.clave_acceso || '').trim(),
     general: typeof c?.general === 'boolean' ? c.general : false,
     activo: typeof c?.activo === 'boolean' ? c.activo : true,
   }))

@@ -37,6 +37,7 @@ import LogoNexo from '@/components/LogoNexo'
 import AsistenteBot from '@/components/publico/AsistenteBot'
 import ModalRecarga from '@/components/cliente/ModalRecarga'
 import TiendaCliente from '@/components/cliente/TiendaCliente'
+import OnboardingModal from '@/components/cliente/OnboardingModal'
 import { useTema } from '@/lib/useTema'
 import { makeUi } from '@/lib/ui'
 import {
@@ -152,6 +153,8 @@ export default function ClienteDashboard() {
   const [tab, setTab] = useState<'inicio' | 'tienda' | 'cuentas' | 'codigos' | 'pagos' | 'soporte'>('inicio')
   const [modalRecarga, setModalRecarga] = useState(false)
   const [montoSugeridoRecarga, setMontoSugeridoRecarga] = useState<number | undefined>(undefined)
+  const [pendientesStock, setPendientesStock] = useState<any[]>([])
+  const [modalOnboarding, setModalOnboarding] = useState(false)
 
   // Perfil del cliente (nombre + ID único)
   const [perfil, setPerfil] = useState<any>(null)
@@ -219,6 +222,13 @@ export default function ClienteDashboard() {
       setPerfilNombre(perfil?.nombre || '')
       setModalPerfil(true)
     }
+    try {
+      const oculto = localStorage.getItem('nexo_onboarding_oculto') === '1'
+      const vistoSesion = sessionStorage.getItem('nexo_onboarding_visto') === '1'
+      if (!oculto && !vistoSesion) setModalOnboarding(true)
+    } catch {
+      // ignore storage errors
+    }
   }, [loading, perfilCargado, perfil])
 
   // Actualización en vivo: precios nuevos, cuentas que el admin te envía y respuestas a tus reportes.
@@ -243,6 +253,7 @@ export default function ClienteDashboard() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'servicios_catalogo' }, refrescarCatalogo)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'reportes' }, refrescarReportes)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'cuentas_clientes', filter: `usuario_id=eq.${uid}` }, refrescarCuentas)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'pedidos_servicio', filter: `usuario_id=eq.${uid}` }, refrescarPerfil)
       .on(
         'postgres_changes',
         { event: 'UPDATE', schema: 'public', table: 'profiles', filter: `id=eq.${uid}` },
@@ -297,6 +308,7 @@ export default function ClienteDashboard() {
         if (res.ok) {
           const json = await res.json()
           if (typeof json?.saldo === 'number') saldoApi = json.saldo
+          if (Array.isArray(json?.pendientesStock)) setPendientesStock(json.pendientesStock)
         }
       }
     } catch {
@@ -757,7 +769,11 @@ export default function ClienteDashboard() {
               <span className="hidden sm:inline">{darkMode ? 'Modo claro' : 'Modo oscuro'}</span>
             </button>
             <button
-              onClick={() => signOut(auth)}
+              onClick={async () => {
+                await fetch('/api/auth/session', { method: 'DELETE' }).catch(() => undefined)
+                try { sessionStorage.removeItem('nexo_onboarding_visto') } catch {}
+                await signOut(auth)
+              }}
               className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-medium border transition ${
                 darkMode ? 'bg-rose-500/10 border-rose-500/30 text-rose-300 hover:bg-rose-500/20' : 'bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100'
               }`}
@@ -1123,7 +1139,13 @@ export default function ClienteDashboard() {
                             )}
                             <p className="text-[11px] opacity-70">{meta.duracion}</p>
                           </div>
-                          <PedirServicio item={item} uid={user?.uid} perfil={perfil} dark={darkMode} etiquetaBoton="Pedir combo" />
+                          <button
+                            type="button"
+                            onClick={() => setTab('tienda')}
+                            className="px-3.5 py-2 rounded-xl bg-[#C4123D] text-white text-xs font-semibold hover:opacity-90 transition"
+                          >
+                            Ir a Tienda
+                          </button>
                         </div>
                       </div>
                     )
@@ -1132,11 +1154,20 @@ export default function ClienteDashboard() {
               )}
             </section>
 
-            {/* Catálogo por categorías (Streaming, Música, IA y Herramientas) */}
+            {/* Catálogo por categorías (solo informativo; compras únicamente en Tienda) */}
             <section className="space-y-4">
-              <div>
-                <h2 className="text-lg font-semibold">Catálogo de servicios individuales</h2>
-                <p className={`text-xs ${ui.muted}`}>Pide cualquier plataforma en 1 clic con su precio exacto.</p>
+              <div className="flex flex-wrap items-end justify-between gap-2">
+                <div>
+                  <h2 className="text-lg font-semibold">Catálogo de servicios individuales</h2>
+                  <p className={`text-xs ${ui.muted}`}>Para adquirir cualquier servicio o combo, entra a la pestaña Tienda.</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setTab('tienda')}
+                  className="px-3.5 py-1.5 rounded-xl bg-[#C4123D] text-white text-xs font-semibold hover:opacity-90 transition"
+                >
+                  Abrir Tienda
+                </button>
               </div>
               {gruposIndividuales.length === 0 ? (
                 <div className={`border rounded-2xl ${ui.card}`}>
@@ -1161,7 +1192,7 @@ export default function ClienteDashboard() {
                                   <p className={`text-[11px] mt-0.5 ${ui.muted}`}>{extraerDuracionTexto(p.nombre, p.descripcion)}</p>
                                 </div>
                               </div>
-                              <PedirServicio item={p} uid={user?.uid} perfil={perfil} dark={darkMode} />
+                              <span className="text-sm font-bold text-[#C4123D] tabular-nums shrink-0">${p.precio} MXN</span>
                             </div>
                             <p className={`text-[11px] pl-10 ${ui.muted}`}>
                               {p.terminos_condiciones || TERMINOS_PLATAFORMA_DEFECTO}
@@ -1184,7 +1215,7 @@ export default function ClienteDashboard() {
                     {completas.map((cc) => (
                       <div key={cc.id} className="py-2.5 flex justify-between items-center text-sm">
                         <span className="font-medium">{cc.nombre}</span>
-                        <PedirServicio item={cc} uid={user?.uid} perfil={perfil} dark={darkMode} />
+                        <span className="font-bold text-[#C4123D] tabular-nums">${cc.precio} MXN</span>
                       </div>
                     ))}
                   </div>
@@ -1202,13 +1233,12 @@ export default function ClienteDashboard() {
             saldo={saldoActual}
             dark={darkMode}
             onAbrirRecarga={(faltante) => abrirModalRecarga(faltante)}
-            onCompraExitosa={async (nuevoSaldo, resumen) => {
+            onCompraExitosa={async (nuevoSaldo) => {
               setPerfil((prev: any) => (prev ? { ...prev, saldo: nuevoSaldo } : prev))
               if (user?.uid) {
                 await Promise.all([loadPerfil(user.uid), loadMisCuentas(user.uid)])
               }
-              const entregadas = resumen?.entregadas || []
-              setTab(entregadas.length > 0 ? 'cuentas' : 'pagos')
+              setTab('cuentas')
             }}
           />
         )}
@@ -1221,20 +1251,40 @@ export default function ClienteDashboard() {
               <p className={`text-sm ${ui.muted}`}>Aquí aparecen las cuentas que el administrador te envía después de tu pago. Se actualizan solas.</p>
             </div>
 
-            {misCuentas.length === 0 ? (
+            {misCuentas.length === 0 && pendientesStock.length === 0 ? (
               <div className={`border rounded-2xl ${ui.card}`}>
                 <EmptyState
                   dark={darkMode}
                   icon={Inbox}
                   title="Aún no tienes cuentas asignadas"
                   text={perfil?.cliente_id
-                    ? `Cuando pagues, avisa tu ID (@${perfil.cliente_id}) al administrador y tu cuenta aparecerá aquí.`
+                    ? `Cuando compres en la Tienda, tu cuenta aparecerá aquí.`
                     : 'Primero elige tu nombre e ID para que el administrador pueda enviarte tus cuentas.'}
                   action={perfil?.cliente_id ? undefined : <button onClick={abrirPerfil} className={ui.btnPrimary}>Elegir mi ID</button>}
                 />
               </div>
             ) : (
               <div className="grid lg:grid-cols-2 gap-4">
+                {pendientesStock.map((ord) => (
+                  <article key={`pend-${ord.id}`} className={`p-5 rounded-2xl border border-dashed border-[#C4123D]/60 space-y-3 ${ui.card}`}>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <ServicioLogo servicio={ord.servicio} imagenUrl={obtenerImagenServicio(ord.servicio)} size={40} />
+                        <div className="min-w-0">
+                          <ServicioBadge servicio={ord.servicio} dark={darkMode} />
+                          <p className={`text-xs mt-0.5 ${ui.muted}`}>Pedido #{ord.id} · Pagado con saldo</p>
+                        </div>
+                      </div>
+                      <Pill dark={darkMode} tone="warning">En preparación</Pill>
+                    </div>
+                    <div className={`p-3 rounded-xl border text-xs ${ui.cardInner}`}>
+                      <p className="font-semibold text-[#C4123D]">En preparación · Entrega en menos de 24 hrs</p>
+                      <p className={`mt-1 ${ui.muted}`}>
+                        En cuanto el administrador suba o libere un perfil de {ord.servicio}, tu acceso aparecerá aquí automáticamente.
+                      </p>
+                    </div>
+                  </article>
+                ))}
                 {misCuentas.map((c) => {
                   const estado = getSemaforoStatus(c.fecha_vencimiento)
                   const etiqueta = estado.label === 'Estable' ? 'Vigente' : estado.label
@@ -1467,13 +1517,45 @@ export default function ClienteDashboard() {
                         )}
                       </div>
                     </div>
+                    {(tool.usuario_acceso || tool.clave_acceso) && (
+                      <div className={`p-3 rounded-xl border space-y-2 text-xs ${ui.card}`}>
+                        {tool.usuario_acceso && (
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="truncate">
+                              <strong className={ui.muted}>Usuario:</strong> <span className="font-mono">{tool.usuario_acceso}</span>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => copiar(tool.usuario_acceso!, `cod-u-${tool.id}`, 'Usuario')}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-semibold hover:opacity-80 shrink-0"
+                            >
+                              {copiedField === `cod-u-${tool.id}` ? <Check size={12} /> : <Copy size={12} />} Copiar
+                            </button>
+                          </div>
+                        )}
+                        {tool.clave_acceso && (
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="truncate">
+                              <strong className={ui.muted}>Contraseña:</strong> <span className="font-mono">{tool.clave_acceso}</span>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => copiar(tool.clave_acceso!, `cod-p-${tool.id}`, 'Contraseña')}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-semibold hover:opacity-80 shrink-0"
+                            >
+                              {copiedField === `cod-p-${tool.id}` ? <Check size={12} /> : <Copy size={12} />} Copiar
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
                     <a
                       href={tool.url}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#C4123D] text-white text-xs font-semibold hover:opacity-90 transition w-full sm:w-auto self-start"
                     >
-                      <ExternalLink size={14} /> Abrir consulta ({tool.plataforma})
+                      <ExternalLink size={14} /> Abrir panel ({tool.plataforma})
                     </a>
                   </div>
                 ))}
@@ -1920,6 +2002,20 @@ export default function ClienteDashboard() {
         montoSugerido={montoSugeridoRecarga}
         onEnviado={() => {
           if (user?.uid) loadPerfil(user.uid)
+        }}
+      />
+
+      <OnboardingModal
+        abierto={modalOnboarding}
+        dark={darkMode}
+        onCerrar={(noVolver) => {
+          setModalOnboarding(false)
+          try {
+            sessionStorage.setItem('nexo_onboarding_visto', '1')
+            if (noVolver) localStorage.setItem('nexo_onboarding_oculto', '1')
+          } catch {
+            // ignore
+          }
         }}
       />
 

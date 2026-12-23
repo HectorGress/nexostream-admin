@@ -23,6 +23,7 @@ import type { LucideIcon } from 'lucide-react'
 import RenovarModal from '@/components/RenovarModal'
 import PushActivar from '@/components/PushActivar'
 import CentroLink from '@/components/admin/CentroLink'
+import { llamarApi } from '@/lib/apiCliente'
 import ClienteMovil, { MadreMovil } from '@/components/admin/TarjetasMovil'
 import MoverClientes from '@/components/admin/MoverClientes'
 import NotificarCambioCuenta from '@/components/admin/NotificarCambioCuenta'
@@ -586,6 +587,22 @@ export default function AdminDashboard() {
     await loadAllData()
     window.dispatchEvent(new Event('nexo-inventario-actualizado'))
     setGuardando(false)
+    if (tab === 'madres') {
+      dispararAutoAsignacionFIFO()
+    }
+  }
+
+  const dispararAutoAsignacionFIFO = async () => {
+    try {
+      const res = await llamarApi('/api/admin/auto-asignar-fifo', {})
+      if (res?.asignadas > 0) {
+        await loadAllData()
+        window.dispatchEvent(new Event('nexo-inventario-actualizado'))
+        sonnerToast.success(`Auto-asignación FIFO: ${res.asignadas} pedido(s) en espera fueron entregados automáticamente.`)
+      }
+    } catch {
+      // Silencioso si no hay órdenes pendientes
+    }
   }
 
   // Borrado con "Deshacer": se oculta de inmediato y se borra de verdad a los 8 segundos
@@ -620,6 +637,7 @@ export default function AdminDashboard() {
       }
       await loadAllData()
       window.dispatchEvent(new Event('nexo-inventario-actualizado'))
+      if (table === 'cuentas_clientes') dispararAutoAsignacionFIFO()
     }
   }
 
@@ -655,6 +673,7 @@ export default function AdminDashboard() {
     await loadAllData()
     window.dispatchEvent(new Event('nexo-inventario-actualizado'))
     mostrarToast('ok', `Perfil liberado. Ya hay un espacio libre en ${madre?.correo || 'la cuenta madre'}.`)
+    dispararAutoAsignacionFIFO()
   }
 
   const copiarCampoRapido = (valor: string | null | undefined, etiqueta: string) => {

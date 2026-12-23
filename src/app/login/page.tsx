@@ -43,6 +43,14 @@ export default function LoginPage() {
       setMarca({ nombre: c.nombre_plataforma, logo: c.logo_url })
     }
     sync()
+    try {
+      const params = new URLSearchParams(window.location.search)
+      if (params.get('motivo') === 'restringido' || params.get('next')) {
+        setErrorMsg('Acceso restringido o sesión caducada. Inicia sesión de forma segura.')
+      }
+    } catch {
+      // ignore
+    }
     window.addEventListener('nexo-config-actualizada', sync)
     return () => window.removeEventListener('nexo-config-actualizada', sync)
   }, [])
@@ -109,26 +117,51 @@ export default function LoginPage() {
           console.error('Error guardando el perfil en Supabase:', profileError)
         }
 
+        const idToken = await user.getIdToken()
+        await fetch('/api/auth/session', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ idToken }),
+        })
+        try { sessionStorage.removeItem('nexo_onboarding_visto') } catch {}
+
         router.push('/cliente/dashboard')
       } else {
         const userCredential = await signInWithEmailAndPassword(auth, correo, password)
         const user = userCredential.user
 
-        const { data: profile, error: fetchError } = await supabase
-          .from('profiles')
-          .select('rol')
-          .eq('id', user.uid)
-          .maybeSingle()
+        const idToken = await user.getIdToken()
+        const sessRes = await fetch('/api/auth/session', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ idToken }),
+        })
+        const sessJson = sessRes.ok ? await sessRes.json().catch(() => null) : null
+        try { sessionStorage.removeItem('nexo_onboarding_visto') } catch {}
 
-        if (fetchError) {
-          console.error('Error consultando el rol:', fetchError)
+        let rol = sessJson?.rol
+        if (!rol) {
+          const { data: profile, error: fetchError } = await supabase
+            .from('profiles')
+            .select('rol')
+            .eq('id', user.uid)
+            .maybeSingle()
+          if (fetchError) {
+            console.error('Error consultando el rol:', fetchError)
+          }
+          rol = profile?.rol
         }
 
-        if (profile?.rol === 'admin') {
-          router.push('/admin/dashboard')
-        } else {
-          router.push('/cliente/dashboard')
+        let destino = rol === 'admin' ? '/admin/dashboard' : '/cliente/dashboard'
+        try {
+          const next = new URLSearchParams(window.location.search).get('next') || ''
+          if (next.startsWith('/') && (!next.startsWith('/admin') || rol === 'admin')) {
+            destino = next
+          }
+        } catch {
+          // ignore
         }
+        router.push(destino)
       }
     } catch (error: any) {
       if (error.code === 'auth/email-already-in-use') {

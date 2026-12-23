@@ -281,28 +281,27 @@ export default function PaginaPublica() {
                           </p>
                           <p className="text-[11px] text-[var(--text-secondary)]">Precio total final</p>
                         </div>
-                        {WHATSAPP_ADMIN ? (
-                          <a
-                            href={wa(`Hola, quiero el combo "${c.nombre}" ($${c.precio} MXN / mes).`)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="px-4 py-2 rounded-lg bg-[var(--accent-primary)] text-white text-sm font-semibold hover:opacity-90 transition shrink-0"
-                          >
-                            Pedir combo
-                          </a>
-                        ) : (
-                          <a
-                            href="#contacto"
-                            onClick={() => setServicio(c.nombre)}
-                            className="px-4 py-2 rounded-lg bg-[var(--accent-primary)] text-white text-sm font-semibold hover:opacity-90 transition shrink-0"
-                          >
-                            Pedir combo
-                          </a>
-                        )}
+                        <Link
+                          href="/login"
+                          className="px-3.5 py-2 rounded-lg border border-[var(--border-subtle)] text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] transition shrink-0"
+                        >
+                          Ir a Tienda
+                        </Link>
                       </div>
                   </motion.div>
                 )
               })}
+            </div>
+            <div className="mt-6 p-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm text-[var(--text-secondary)]">
+                Para comprar o armar tu combo, <strong className="text-[var(--text-primary)]">inicia sesión o regístrate en tu panel</strong>.
+              </p>
+              <Link
+                href="/login"
+                className="px-4 py-2 rounded-xl bg-[var(--accent-primary)] text-white text-xs font-semibold hover:opacity-90 transition"
+              >
+                Iniciar sesión / Registrarme
+              </Link>
             </div>
           </div>
         </section>
@@ -394,32 +393,9 @@ export default function PaginaPublica() {
                             </p>
                             <p className="text-[11px] text-slate-500">Plan {duracion}</p>
                           </div>
-                          {WHATSAPP_ADMIN ? (
-                            <a
-                              href={wa(`Hola, quiero contratar ${i.nombre} ($${i.precio} MXN · ${duracion}).`)}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className={`px-4 py-2 rounded-lg text-sm font-semibold transition shrink-0 ${
-                                i.semaforo === 'agotado'
-                                  ? 'bg-slate-200 text-slate-700 hover:bg-slate-300'
-                                  : 'bg-indigo-600 text-white hover:bg-indigo-700'
-                              }`}
-                            >
-                              {i.semaforo === 'agotado' ? 'Avisarme' : 'Pedir'}
-                            </a>
-                          ) : (
-                            <a
-                              href="#contacto"
-                              onClick={() => setServicio(i.nombre)}
-                              className={`px-4 py-2 rounded-lg text-sm font-semibold transition shrink-0 ${
-                                i.semaforo === 'agotado'
-                                  ? 'bg-slate-200 text-slate-700 hover:bg-slate-300'
-                                  : 'bg-indigo-600 text-white hover:bg-indigo-700'
-                              }`}
-                            >
-                              {i.semaforo === 'agotado' ? 'Avisarme' : 'Pedir'}
-                            </a>
-                          )}
+                          <span className="text-[11px] font-medium text-slate-500 shrink-0">
+                            Disponible en panel
+                          </span>
                         </div>
                       </div>
                     )
@@ -428,6 +404,17 @@ export default function PaginaPublica() {
               </div>
             ))
           )}
+          <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-slate-600">
+              Para comprar o armar tu combo, <strong className="text-slate-900">inicia sesión o regístrate en tu panel</strong>.
+            </p>
+            <Link
+              href="/login"
+              className="px-4 py-2 rounded-xl bg-[var(--accent-primary)] text-white text-xs font-semibold hover:opacity-90 transition"
+            >
+              Entrar al Panel
+            </Link>
+          </div>
         </div>
       </section>
 

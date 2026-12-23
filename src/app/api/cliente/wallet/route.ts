@@ -28,18 +28,27 @@ export async function GET(req: Request) {
     }
 
     const db = sbAdmin()
-    const { data: perfil, error } = await db
-      .from('profiles')
-      .select('id, saldo')
-      .eq('id', user.uid)
-      .maybeSingle()
+    const [perfRes, pendRes] = await Promise.all([
+      db.from('profiles').select('id, saldo').eq('id', user.uid).maybeSingle(),
+      db
+        .from('pedidos_servicio')
+        .select('id, servicio, precio, estado, created_at')
+        .eq('usuario_id', user.uid)
+        .eq('estado', 'pendiente_stock')
+        .order('created_at', { ascending: true }),
+    ])
 
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 })
+    if (perfRes.error) {
+      return NextResponse.json({ error: perfRes.error.message }, { status: 500 })
     }
 
     return NextResponse.json(
-      { ok: true, id: user.uid, saldo: Number(perfil?.saldo || 0) },
+      {
+        ok: true,
+        id: user.uid,
+        saldo: Number(perfRes.data?.saldo || 0),
+        pendientesStock: pendRes.data || [],
+      },
       { headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate' } }
     )
   } catch (e: any) {
@@ -326,7 +335,7 @@ export async function POST(req: Request) {
         }
       }
 
-      // Si algún producto no tuvo stock libre, se guarda como pedido pendiente de asignación
+      // Si algún producto no tuvo stock libre, se guarda como pedido pendiente_stock (FIFO)
       if (pendientes.length > 0) {
         const pedidos = pendientes.map((p) => ({
           usuario_id: user.uid,
@@ -334,7 +343,7 @@ export async function POST(req: Request) {
           cliente_handle: perfil?.cliente_id || null,
           servicio: p.servicio,
           precio: p.precio,
-          estado: 'nuevo',
+          estado: 'pendiente_stock',
         }))
         await db.from('pedidos_servicio').insert(pedidos)
       }

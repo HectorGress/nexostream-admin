@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react'
 import { Toaster } from 'sonner'
+import InactivityGuard from '@/components/InactivityGuard'
 import { createClient } from '@/lib/supabase'
 import {
   aplicarTemaGlobalCSS,
@@ -49,5 +50,10 @@ export default function BrandProvider() {
     }
   }, [])
 
-  return <Toaster richColors position="bottom-right" />
+  return (
+    <>
+      <InactivityGuard />
+      <Toaster richColors position="bottom-right" />
+    </>
+  )
 }

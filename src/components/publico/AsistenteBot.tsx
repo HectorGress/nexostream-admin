@@ -19,10 +19,11 @@ type Msg = {
 }
 
 const CHIPS = [
-  '¿Cómo compro un combo?',
+  '¿Cómo recargo saldo?',
+  '¿Cómo compro en la Tienda?',
+  '¿Qué significa "Bajo pedido"?',
+  '¿Dónde saco mis códigos (Netflix/Disney+)?',
   '¿Qué incluye la garantía?',
-  '¿Cómo funciona el Panel de Cliente?',
-  'Descuentos y beneficios por antigüedad',
   'Hablar con un asesor humano',
 ]
 
@@ -78,8 +79,20 @@ export default function AsistenteBot({ onIrASoporte }: { onIrASoporte?: () => vo
       return 'Con gusto te conecto con un asesor humano. Déjanos tu nombre, WhatsApp y consulta aquí abajo y te respondemos en breve.'
     }
 
-    if (q.includes('combo') || q.includes('compro')) {
-      return `Elegir un combo es muy fácil:\n1) Escoge el pack que te guste en la sección "Combos del Mes" (todos muestran el precio total final en MXN).\n2) Haz clic en "Pedir combo" para registrarte o dejar tu WhatsApp.\n3) Pagas por transferencia (${cfg.banco} · CLABE ${cfg.clabe}) y recibes tus credenciales al instante en tu Panel de Cliente.`
+    if (q.includes('recarg') || q.includes('saldo') || q.includes('billetera') || q.includes('transfer')) {
+      return `Recargar tu saldo es muy sencillo:\n1) Toca el botón "+ $XX.XX MXN" en la barra superior de tu Panel de Cliente.\n2) Copia la CLABE (${cfg.banco} · ${cfg.clabe}) a nombre de ${cfg.beneficiario}.\n3) Ingresa el monto (mínimo $10 MXN) y el nombre del titular que envió el pago.\n4) Al aprobarse tu transferencia, tu saldo se actualiza al instante.`
+    }
+
+    if (q.includes('bajo pedido') || q.includes('24 hr') || q.includes('preparaci')) {
+      return 'Cuando un servicio aparece como "Bajo pedido", puedes pagarlo con tu saldo igual que cualquier otro producto. Tu lugar queda reservado en "Mis cuentas" como "En preparación" y se entrega automáticamente en un lapso máximo de 24 hrs.'
+    }
+
+    if (q.includes('código') || q.includes('codigo') || q.includes('netflix') || q.includes('disney')) {
+      return 'Para consultar códigos temporales (Netflix, Disney+, etc.), abre la pestaña "Códigos" en tu Panel de Cliente o entra a "Mis cuentas" y toca "Consultar código". Ahí verás los enlaces oficiales y credenciales de acceso si aplican.'
+    }
+
+    if (q.includes('tienda') || q.includes('carrito') || q.includes('combo') || q.includes('compro')) {
+      return 'Para comprar cualquier servicio o combo:\n1) Inicia sesión en tu Panel de Cliente y entra a la pestaña "Tienda".\n2) Añade tus servicios al carrito (puedes abrirlo en el ícono circular de arriba a la derecha).\n3) Paga con tu saldo de billetera: si hay stock, recibes tus accesos al instante en "Mis cuentas".'
     }
 
     if (q.includes('garant')) {
@@ -87,7 +100,7 @@ export default function AsistenteBot({ onIrASoporte }: { onIrASoporte?: () => vo
     }
 
     if (q.includes('panel')) {
-      return 'En tu Panel de Cliente ves tus cuentas activas, días restantes, botón para copiar correo/contraseña/PIN en 1 clic, historial de pagos, renovación automática con comprobante y chat directo con soporte.'
+      return 'En tu Panel de Cliente tienes:\n• Billetera arriba (+ $XX.XX MXN) para recargar saldo.\n• Tienda con carrito flotante para compras al instante.\n• Mis cuentas para copiar accesos en 1 clic.\n• Códigos para sacar verificaciones tú mismo.'
     }
 
     if (q.includes('descuento') || q.includes('antig') || q.includes('beneficio') || q.includes('lealtad')) {
@@ -101,7 +114,7 @@ export default function AsistenteBot({ onIrASoporte }: { onIrASoporte?: () => vo
       )
     }
 
-    return 'Puedo ayudarte con dudas sobre Combos del Mes, precios en MXN, garantía, descuentos por lealtad o el Panel de Cliente. Si prefieres atención directa, toca "Hablar con un asesor humano".'
+    return 'Puedo ayudarte con dudas sobre recargas de saldo, compras en la Tienda, envíos "Bajo pedido" (máx. 24 hrs), Panel de Códigos o garantía. Si prefieres atención directa, toca "Hablar con un asesor humano".'
   }
 
   const enviarMensaje = (textoUsuario: string) => {

@@ -192,6 +192,29 @@ export default function CodigosAdmin({ dark }: { dark: boolean }) {
                 </div>
               </label>
 
+              <div className="grid sm:grid-cols-2 gap-3">
+                <label className="block space-y-1">
+                  <span className={`text-xs font-medium ${ui.muted}`}>Usuario de acceso (opcional)</span>
+                  <input
+                    type="text"
+                    value={item.usuario_acceso || ''}
+                    onChange={(e) => actualizarItem(idx, 'usuario_acceso', e.target.value)}
+                    placeholder="Si el panel externo pide usuario"
+                    className={ui.input}
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className={`text-xs font-medium ${ui.muted}`}>Contraseña de acceso (opcional)</span>
+                  <input
+                    type="text"
+                    value={item.clave_acceso || ''}
+                    onChange={(e) => actualizarItem(idx, 'clave_acceso', e.target.value)}
+                    placeholder="Si el panel externo pide contraseña"
+                    className={ui.input}
+                  />
+                </label>
+              </div>
+
               <label className="block space-y-1">
                 <span className={`text-xs font-medium ${ui.muted}`}>Instrucciones breves para el cliente</span>
                 <textarea
